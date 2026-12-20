@@ -1,5 +1,6 @@
 import { isCharacterId, type CharacterId } from './characters';
 import { isCourtId, type CourtId } from './courts';
+import { isHelmetChoice, type HelmetChoice } from './helmets';
 import { isPowerId, type PowerId } from './powers';
 import type { Difficulty, MatchMode, MatchResult } from './engine';
 
@@ -93,14 +94,15 @@ export function savePowers(powers: PowerSettings) {
 
 const LOOK_KEY = 'headspace.look.v1';
 
-export interface LookSettings { characters: [CharacterId, CharacterId]; court: CourtId; music: boolean }
+export interface LookSettings { characters: [CharacterId, CharacterId]; helmets: [HelmetChoice, HelmetChoice]; court: CourtId; music: boolean }
 
 export function readLook(): LookSettings {
   try {
     const value = JSON.parse(localStorage.getItem(LOOK_KEY) || '{}');
     const pick = (index: number, fallback: CharacterId): CharacterId => isCharacterId(value?.characters?.[index]) ? value.characters[index] : fallback;
-    return { characters: [pick(0, 'milo'), pick(1, 'ember')], court: isCourtId(value?.court) ? value.court : 'courtyard', music: value?.music !== false };
-  } catch { return { characters: ['milo', 'ember'], court: 'courtyard', music: true }; }
+    const helmet = (index: number): HelmetChoice => isHelmetChoice(value?.helmets?.[index]) ? value.helmets[index] : 'none';
+    return { characters: [pick(0, 'milo'), pick(1, 'ember')], helmets: [helmet(0), helmet(1)], court: isCourtId(value?.court) ? value.court : 'courtyard', music: value?.music !== false };
+  } catch { return { characters: ['milo', 'ember'], helmets: ['none', 'none'], court: 'courtyard', music: true }; }
 }
 
 export function saveLook(look: LookSettings) {

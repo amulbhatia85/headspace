@@ -84,9 +84,11 @@ static float lock(V p, V a, V b, V c, float r) {
 
 // ---- materials
 enum { M_SKIN, M_EYE, M_LID, M_BROW, M_LIP, M_MOUTH, M_TEETH, M_TONGUE, M_HAIR, M_HAIR2, M_CLOTH, M_CLOTH2, M_PLASTIC, M_PLASTIC2,
-  M_METAL, M_GOLD, M_GLASS, M_GLOW, M_GLOW2, M_STONE, M_MOSS, M_SCREEN, M_RUBBER, M_JERSEY, M_JERSEY2, M_SLEEVE, M_SHOE, M_SOLE, M_LEAF };
+  M_METAL, M_GOLD, M_GLASS, M_GLOW, M_GLOW2, M_STONE, M_MOSS, M_SCREEN, M_RUBBER, M_JERSEY, M_JERSEY2, M_SLEEVE, M_SHOE, M_SOLE, M_LEAF,
+  M_ARMOR, M_ARMOR2, M_TRIM, M_BONE, M_VOID, M_VISOR, M_FLAME, M_CREST };
 
-enum { MILO, EMBER, BODO, MOSS, ZURI, TORU, TARA, BOLT };
+enum { MILO, EMBER, BODO, MOSS, ZURI, TORU, TARA, BOLT,
+  ONI, SKULL, TITAN, DRAKE, GLADIATOR, WARLORD, NITRO, MAGMA, SENTINEL, SHARK, KNIGHT };
 enum { CALM, BLINK, FOCUS, AIR, HAPPY, SAD, SHOCK };
 
 typedef struct {
@@ -111,6 +113,17 @@ static void setup(int id, int m, float yaw) {
     case TORU: L.skin = hex(0xe0aa7c); L.lip = hex(0xb4695a); L.iris = hex(0x3a2413); L.hair = hex(0x14100f); L.hair2 = hex(0x2a2220); L.brow = hex(0x120c0a); L.jaw = 1.04f; L.nose = .95f; L.browW = 1.35f; break;
     case TARA: L.skin = hex(0xb87648); L.lip = hex(0xa8483f); L.iris = hex(0x5a3414); L.hair = hex(0x1a0f0d); L.hair2 = hex(0x3d241b); L.brow = hex(0x170c09); L.jaw = .88f; L.chin = .82f; L.nose = .84f; L.lips = 1.3f; L.lash = 1; L.browW = .85f; L.eyeR = .285f; L.scale = 1.10f; break;
     case BOLT: L.iris = hex(0x35e4ff); break;
+    case ONI: L.iris = hex(0xffb020); break;
+    case SKULL: L.iris = hex(0x5dff8a); break;
+    case TITAN: L.iris = hex(0xff7a1a); break;
+    case DRAKE: L.iris = hex(0xffd02a); break;
+    case GLADIATOR: L.iris = hex(0xffe0a0); break;
+    case WARLORD: L.iris = hex(0x6fd8ff); break;
+    case NITRO: L.iris = hex(0xff3fa8); break;
+    case MAGMA: L.iris = hex(0xffc23a); break;
+    case SENTINEL: L.iris = hex(0xff3030); break;
+    case SHARK: L.iris = hex(0xffffff); break;
+    case KNIGHT: L.iris = hex(0xb06bff); break;
   }
   upper = .58f; lower = -.50f; tilt = 0; browUp = 0; browTilt = 0; smile = .55f; open_ = 0; mouthW = .27f; cheekUp = 0; irisSize = 1;
   gazeX = yaw * .62f; gazeY = .13f;
@@ -407,6 +420,283 @@ static void gear(V p, float *d, int *m) {
   }
 }
 
+// ---- helmets: full cover, with a dark interior where the eyes glow
+static inline float boxy(V p, float x, float y, float z, float bx, float by, float bz, float r) { return box(p, v(x, y, z), v(bx, by, bz), r); }
+static inline float slab(float a, float b) { return fmaxf(a, b); }
+
+static void helmet(V p, float *d, int *m) {
+  V q = v(fabsf(p.x), p.y, p.z);
+  put(d, m, ell(p, v(0, .0f, -.06f), v(.86f, .86f, .84f)), M_VOID);
+  switch (who) {
+    case ONI: {
+      float dome = smax(ell(p, v(0, .20f, -.08f), v(1.05f, .94f, 1.04f)), -(p.y - .20f + p.z * .06f), .04f);
+      dome += fabsf(sinf(atan2f(p.x, p.z) * 9)) * -.014f;
+      put(d, m, dome, M_ARMOR);
+      // Layered neck guard, flaring outward.
+      for (int i = 0; i < 4; i++) {
+        float y = .12f - i * .235f, R = 1.02f + i * .050f + (y + .06f - p.y) * .38f;
+        float ring = fabsf(sqrtf(p.x * p.x + (p.z + .08f) * (p.z + .08f)) - R) - .026f;
+        float plate = slab(slab(ring, fabsf(p.y - y) - .125f), p.z - .38f + q.x * .1f) - .018f;
+        put(d, m, plate, M_ARMOR);
+        put(d, m, slab(slab(ring - .012f, fabsf(p.y - y + .115f) - .016f), p.z - .40f + q.x * .1f) - .012f, M_TRIM);
+      }
+      // The red demon mask.
+      float mask = ell(p, v(0, -.28f, .12f), v(.80f, .70f, .90f));
+      mask = smin(mask, cone(q, v(.10f, .12f, .97f), v(.58f, .36f, .72f), .115f, .085f), .07f);
+      mask = smin(mask, sph(q, v(.42f, -.30f, .76f), .20f), .12f);
+      mask = smin(mask, cone(p, v(0, .06f, .96f), v(0, -.18f, 1.10f), .08f, .125f), .08f);
+      mask = smin(mask, sph(q, v(.12f, -.21f, 1.0f), .085f), .05f);
+      mask = smin(mask, cone(q, v(0, -.84f, .80f), v(.34f, -.70f, .70f), .12f, .09f), .12f);
+      mask = smax(mask, -ell(rotZ(sub(q, v(.33f, .05f, .90f)), .30f), v(0, 0, 0), v(.205f, .105f, .34f)), .04f);
+      float grin = -.52f + q.x * q.x * .55f;
+      mask = smax(mask, -slab(slab(fabsf(p.y - grin) - .125f * (1 - q.x * q.x * 3.2f), q.x - .47f), .55f - p.z), .03f);
+      mask = fmaxf(mask, -(fabsf(len(v(q.x - .46f, p.y + .34f, 0)) - .30f) - .010f + step01(.62f, .50f, q.x) * .05f));
+      put(d, m, smax(mask, -(p.z - .02f), .04f), M_ARMOR2);
+      for (int i = 0; i < 4; i++) {
+        float x = .055f + i * .105f, y = -.52f + x * x * .55f, z = .865f - x * x * .42f, big = i == 2 ? 1.75f : 1;
+        put(d, m, cone(q, v(x, y + .10f, z), v(x, y + .10f - .105f * big, z + .03f), .050f, .012f), M_BONE);
+        put(d, m, cone(q, v(x, y - .11f, z), v(x, y - .11f + .085f * (i == 2 ? 1.5f : 1), z + .02f), .046f, .012f), M_BONE);
+      }
+      put(d, m, lock(q, v(.40f, .66f, .62f), v(1.02f, 1.00f, .72f), v(.74f, 1.62f, .34f), .185f), M_TRIM);
+      put(d, m, ell(p, v(0, .62f, .88f), v(.15f, .20f, .10f)), M_TRIM);
+      put(d, m, sph(p, v(0, .62f, .965f), .075f), M_GLOW);
+      break;
+    }
+    case SKULL: {
+      float s = ell(p, v(0, .20f, -.08f), v(1.02f, .96f, 1.04f));
+      s = smin(s, ell(p, v(0, -.30f, .22f), v(.66f, .46f, .72f)), .16f);
+      s = smin(s, cone(q, v(.40f, -.22f, .78f), v(.80f, -.12f, .30f), .15f, .11f), .09f);
+      s = smin(s, cone(q, v(.06f, .30f, .90f), v(.62f, .36f, .66f), .13f, .11f), .10f);
+      s = smin(s, box(p, v(0, -.62f, .46f), v(.43f, .17f, .40f), .12f), .10f);
+      s = smax(s, -ell(rotZ(sub(q, v(.35f, .03f, .88f)), .16f), v(0, 0, 0), v(.255f, .215f, .42f)), .05f);
+      s = smax(s, -cone(q, v(.02f, -.14f, 1.0f), v(.075f, -.31f, .98f), .030f, .070f), .04f);
+      s = smax(s, -ell(q, v(.62f, -.50f, .62f), v(.17f, .22f, .22f)), .06f);
+      float teeth = fabsf(sinf(p.x * 24)) ;
+      if (p.z > .4f && p.y < -.48f && q.x < .46f) s = fmaxf(s, -(teeth * .10f - .012f + fmaxf(0, p.y + .56f) * .5f + fmaxf(0, -.74f - p.y) * .5f) * .5f - .0f);
+      if (p.z > .3f) s = fmaxf(s, -(fabsf(p.y + .63f) - .013f + fmaxf(0, q.x - .42f)));
+      put(d, m, s, M_BONE);
+      // Iron jaw, brow band and a row of spikes.
+      float jaw = smax(box(p, v(0, -.80f, .40f), v(.50f, .155f, .46f), .14f), -box(p, v(0, -.68f, .40f), v(.40f, .13f, .70f), .08f), .03f);
+      jaw = smin(jaw, cone(q, v(.50f, -.74f, .14f), v(.74f, -.30f, -.02f), .10f, .09f), .06f);
+      put(d, m, jaw, M_ARMOR);
+      float band = fabsf(ell(p, v(0, .20f, -.08f), v(1.05f, .99f, 1.07f))) - .018f;
+      put(d, m, slab(band, fabsf(p.y - .56f + p.z * .10f) - .075f) - .012f, M_ARMOR);
+      for (int i = 0; i < 7; i++) { float a = i * .5236f; put(d, m, sph(p, v(sinf(a - 1.57f) * 1.005f, .50f + (1 - cosf(a - 1.57f)) * .05f, cosf(a - 1.57f) * .97f - .05f), .045f), M_TRIM); }
+      for (int i = 0; i < 5; i++) { float a = -.50f + i * .42f; V b = v(0, .18f + cosf(a) * .96f, -.08f - sinf(a) * 1.0f); put(d, m, cone(p, b, add(b, mul(v(0, cosf(a), -sinf(a)), .42f - fabsf(i - 1.5f) * .04f)), .125f, .010f), M_ARMOR); }
+      put(d, m, cone(q, v(.88f, .30f, -.02f), v(1.34f, .52f, -.04f), .12f, .010f), M_ARMOR);
+      break;
+    }
+    case TITAN: {
+      float h = box(p, v(0, .14f, -.08f), v(.86f, .80f, .88f), .20f);
+      h = fmaxf(h, dot(sub(q, v(.80f, .82f, 0)), norm(v(1, 1, 0))) - .02f);
+      h = fmaxf(h, dot(sub(p, v(0, .86f, .74f)), norm(v(0, 1, .9f))) - .04f);
+      float slit = fabsf(p.y - .06f - q.x * .22f) - .105f;
+      h = smax(h, -slab(slab(slit, q.x - .70f), .50f - p.z), .02f);
+      h = fmaxf(h, -(fabsf(q.x - .46f) - .012f + fmaxf(0, .36f - p.y)));
+      put(d, m, h, M_ARMOR);
+      // Yellow face plates and chin.
+      float chin = box(rotX(sub(p, v(0, -.56f, .52f)), .28f), v(0, 0, 0), v(.50f, .30f, .36f), .08f);
+      chin = fmaxf(chin, dot(sub(q, v(.40f, -.72f, 0)), norm(v(1, -.9f, 0))) - .02f);
+      for (int i = 0; i < 3; i++) chin = fmaxf(chin, -slab(slab(fabsf(p.y + .47f + i * .115f) - .026f, q.x - .24f), .6f - p.z));
+      put(d, m, chin, M_ARMOR2);
+      put(d, m, box(rotZ(sub(q, v(.62f, -.34f, .52f)), .30f), v(0, 0, 0), v(.17f, .34f, .32f), .05f), M_ARMOR);
+      float brow = box(rotZ(sub(q, v(.34f, .33f, .84f)), -.22f), v(0, 0, 0), v(.44f, .085f, .15f), .03f);
+      put(d, m, brow, M_ARMOR2);
+      put(d, m, box(rotX(sub(p, v(0, .66f, .62f)), .7f), v(0, 0, 0), v(.15f, .40f, .10f), .03f), M_ARMOR2);
+      // Ear turbines and swept fins.
+      V c = rotZ(sub(q, v(.95f, .04f, -.08f)), 1.5708f); float rad = sqrtf(c.x * c.x + c.z * c.z);
+      put(d, m, slab(rad - .30f, fabsf(c.y) - .13f) - .02f, M_ARMOR);
+      put(d, m, torusY(sub(c, v(0, -.155f, 0)), .19f, .035f), M_GLOW);
+      V f = rotX(sub(q, v(1.00f, .60f, -.32f)), -.55f);
+      put(d, m, fmaxf(box(f, v(0, .18f, 0), v(.045f, .58f, .20f), .02f), f.z * .8f + f.y * .6f - .38f), M_ARMOR2);
+      break;
+    }
+    case DRAKE: {
+      float s = ell(p, v(0, .14f, -.14f), v(.86f, .74f, 1.02f));
+      s = smin(s, cone(q, v(.50f, -.06f, .40f), v(.78f, -.20f, -.10f), .24f, .20f), .16f);
+      // Upper snout reaching over the opening.
+      s = smin(s, cone(v(p.x * .80f, p.y, p.z), v(0, .20f, .62f), v(0, -.02f, 1.12f), .42f, .25f), .16f);
+      // Hooked brow plates.
+      s = smin(s, cone(q, v(.13f, .30f, 1.02f), v(.62f, .50f, .48f), .10f, .15f), .05f);
+      s = smin(s, cone(q, v(.62f, .50f, .48f), v(.96f, .70f, .06f), .14f, .02f), .05f);
+      s = smax(s, -sph(q, v(.11f, .10f, 1.36f), .050f), .05f);
+      s = smax(s, -ell(rotZ(sub(q, v(.40f, .22f, .90f)), .42f), v(0, 0, 0), v(.20f, .115f, .30f)), .03f);
+      s = smax(s, -ell(p, v(0, -.42f, .72f), v(.62f, .30f, .74f)), .05f);
+      // Lower jaw.
+      float j = smax(ell(p, v(0, -.50f, .20f), v(.72f, .44f, .86f)), -ell(p, v(0, -.32f, .50f), v(.56f, .36f, .80f)), .05f);
+      j = smax(j, p.y + .42f - p.z * .05f, .04f);
+      float scale = who == DRAKE ? (sinf(p.x * 15 + (float)((int)floorf(p.y * 7.5f) & 1) * 1.57f) * .5f + .5f) : 0;
+      float sc = (fabsf(fmodf(p.y * 7.5f + 20, 1) - .5f) + scale * .4f) * .030f;
+      put(d, m, s - sc * step01(.9f, .3f, p.z), M_ARMOR);
+      put(d, m, j, M_ARMOR);
+      for (int i = 0; i < 5; i++) {
+        float t = i / 4.f, x = .10f + t * .46f, z = 1.20f - t * t * .72f;
+        put(d, m, cone(q, v(x, -.12f + t * .06f, z - .02f), v(x, -.12f - (i == 0 ? .25f : .17f) + t * .05f, z + .04f), .058f, .006f), M_BONE);
+        if (i) put(d, m, cone(q, v(x * .98f, -.50f, z - .28f), v(x * .98f, -.35f, z - .26f), .050f, .006f), M_BONE);
+      }
+      put(d, m, lock(q, v(.34f, .62f, .10f), v(.42f, 1.22f, .10f), v(1.02f, 1.72f, -.40f), .165f), M_TRIM);
+      put(d, m, lock(q, v(.62f, .46f, -.16f), v(.98f, .92f, -.16f), v(1.46f, 1.02f, -.60f), .135f), M_TRIM);
+      put(d, m, lock(q, v(.78f, .02f, .0f), v(1.14f, .16f, -.06f), v(1.44f, .34f, -.46f), .105f), M_TRIM);
+      put(d, m, lock(q, v(.66f, -.46f, .24f), v(.98f, -.58f, .16f), v(1.22f, -.50f, -.18f), .095f), M_TRIM);
+      for (int i = -1; i <= 1; i += 2) put(d, m, sph(p, v(i * .385f, .215f, .80f), .115f), M_GLOW2);
+      for (int i = 0; i < 5; i++) { float a = -.55f + i * .42f; V b = v(0, .14f + cosf(a) * .90f, -.10f - sinf(a) * .96f); put(d, m, cone(p, mul(b, .84f), add(mul(b, .84f), v(0, .20f, -.24f)), .085f, .006f), M_TRIM); }
+      break;
+    }
+    case GLADIATOR: {
+      float s = ell(p, v(0, .14f, -.06f), v(1.01f, 1.00f, 1.05f));
+      s = smin(s, box(p, v(0, -.46f, .10f), v(.84f, .46f, .84f), .40f), .14f);
+      s = smax(s, -(p.y + .90f), .04f);
+      // The T-shaped opening.
+      float eyes = ell(rotZ(sub(q, v(.36f, .06f, .9f)), .12f), v(0, 0, 0), v(.30f, .155f, .50f));
+      float slot = slab(q.x - .105f - fmaxf(0, -.10f - p.y) * .10f, p.y - .02f);
+      s = smax(s, -fminf(eyes, slab(slot, .3f - p.z)), .035f);
+      s = fminf(s, slab(cone(p, v(0, .36f, 1.0f), v(0, -.26f, 1.09f), .050f, .080f), -1));
+      put(d, m, s, M_ARMOR);
+      put(d, m, cone(q, v(.0f, .25f, 1.04f), v(.40f, .34f, .90f), .055f, .050f), M_TRIM);
+      put(d, m, cone(q, v(.40f, .34f, .90f), v(.80f, .26f, .52f), .050f, .030f), M_TRIM);
+      put(d, m, cone(q, v(.165f, -.14f, .985f), v(.26f, -.84f, .86f), .034f, .034f), M_TRIM);
+      for (int i = 0; i < 3; i++) put(d, m, sph(q, v(.70f - i * .04f, -.22f - i * .24f, .62f - i * .03f), .050f), M_TRIM);
+      // A tall horsehair crest.
+      float ang = atan2f(p.z + .06f, p.y - .1f), R = len(v(0, p.y - .1f, p.z + .06f));
+      put(d, m, slab(slab(fabsf(p.x) - .07f, fabsf(R - 1.06f) - .07f), fabsf(ang + .25f) - 1.35f) - .02f, M_TRIM);
+      put(d, m, slab(slab(fabsf(p.x) - .095f + (R - 1.1f) * .03f, fabsf(R - 1.34f) - .26f - .04f * sinf(ang * 38)), fabsf(ang + .25f) - 1.30f) - .03f, M_CREST);
+      break;
+    }
+    case WARLORD: {
+      float s = smax(ell(p, v(0, .20f, -.06f), v(1.04f, 1.02f, 1.07f)), -(p.y - .14f), .03f);
+      put(d, m, s, M_ARMOR);
+      float shell = fabsf(ell(p, v(0, .20f, -.06f), v(1.055f, 1.035f, 1.085f))) - .022f;
+      put(d, m, slab(shell, fabsf(p.y - .20f) - .085f) - .012f, M_TRIM);
+      put(d, m, slab(slab(shell, fabsf(p.x) - .085f), -(p.y - .2f)) - .012f, M_TRIM);
+      put(d, m, slab(slab(shell, fabsf(p.z + .06f) - .085f), -(p.y - .2f)) - .012f, M_TRIM);
+      // Spectacle guard around the eyes.
+      V e = rotZ(sub(q, v(.35f, .02f, .90f)), .10f); e.z += e.x * .42f;
+      float ring = sqrtf(powf(sqrtf(e.x * e.x + e.y * e.y * 1.5f) - .245f, 2) + e.z * e.z) - .062f;
+      put(d, m, ring, M_TRIM);
+      put(d, m, cone(p, v(0, .18f, 1.02f), v(0, -.28f, 1.10f), .070f, .095f), M_TRIM);
+      // Chain mail over the jaw.
+      float mail = ell(p, v(0, -.22f, .02f), v(.92f - fmaxf(0, -p.y) * .22f, .74f, .94f));
+      mail = smax(mail, p.y - .10f, .03f);
+      mail = smax(mail, -ell(q, v(.33f, .04f, .9f), v(.30f, .20f, .5f)), .04f);
+      mail += (sinf(p.x * 40) * sinf(p.y * 40)) * .008f;
+      put(d, m, mail, M_ARMOR2);
+      // Horns with iron collars.
+      put(d, m, lock(q, v(.88f, .46f, -.06f), v(1.62f, .52f, .04f), v(1.50f, 1.46f, .12f), .27f), M_BONE);
+      put(d, m, cone(q, v(.90f, .46f, -.06f), v(1.06f, .49f, -.05f), .26f, .24f), M_TRIM);
+      for (int i = 0; i < 9; i++) { float a = -1.5f + i * .375f; put(d, m, sph(p, v(sinf(a) * 1.07f, .20f, cosf(a) * 1.10f - .06f), .040f), M_ARMOR); }
+      break;
+    }
+    case NITRO: {
+      float s = ell(p, v(0, .12f, -.10f), v(1.02f, 1.00f, 1.08f));
+      s = smin(s, box(p, v(0, -.50f, .34f), v(.62f, .34f, .66f), .28f), .22f);
+      s = smin(s, cone(p, v(0, -.56f, .80f), v(0, -.48f, 1.02f), .22f, .12f), .14f);
+      float open = box(rotX(sub(p, v(0, .10f, .80f)), -.06f), v(0, 0, 0), v(.92f, .30f, .62f), .20f);
+      open = fmaxf(open, dot(sub(q, v(.80f, .02f, 0)), norm(v(1, -.55f, 0))));
+      s = smax(s, -open, .03f);
+      for (int i = 0; i < 3; i++) if (p.z > .5f) s = fmaxf(s, -(slab(fabsf(p.y + .50f + i * .10f + q.x * .18f) - .020f, fabsf(q.x - .22f) - .10f)) * .6f);
+      put(d, m, s, M_ARMOR);
+      float vis = smax(ell(p, v(0, .12f, -.08f), v(.985f, .97f, 1.06f)), open - .03f, .02f);
+      put(d, m, vis, M_VISOR);
+      // Aero spoiler and light strips.
+      V w = rotX(sub(p, v(0, .86f, -.62f)), .5f);
+      put(d, m, fmaxf(box(w, v(0, .10f, -.22f), v(.46f - .25f * fmaxf(0, w.z), .035f, .36f), .03f), -9), M_ARMOR2);
+      put(d, m, cone(q, v(.30f, .86f, .52f), v(.40f, 1.06f, -.40f), .050f, .035f), M_ARMOR2);
+      put(d, m, cone(q, v(.66f, -.36f, .70f), v(.99f, -.06f, -.02f), .030f, .030f), M_GLOW);
+      V c = rotZ(sub(q, v(1.0f, .12f, .10f)), 1.5708f); float rad = sqrtf(c.x * c.x + c.z * c.z);
+      put(d, m, slab(rad - .13f, fabsf(c.y) - .05f) - .02f, M_ARMOR2);
+      break;
+    }
+    case MAGMA: {
+      float n = fbm(mul(p, 3.1f));
+      float s = ell(p, v(0, .10f, -.06f), v(1.0f, .98f, 1.0f));
+      s = smin(s, box(p, v(0, -.48f, .22f), v(.66f, .36f, .66f), .22f), .14f);
+      s = smin(s, cone(q, v(.04f, .24f, .98f), v(.66f, .48f, .62f), .13f, .15f), .07f);
+      s = smin(s, cone(q, v(.46f, -.18f, .74f), v(.78f, -.46f, .30f), .16f, .14f), .10f);
+      s = smax(s, -ell(rotZ(sub(q, v(.34f, .03f, .90f)), .34f), v(0, 0, 0), v(.235f, .115f, .36f)), .03f);
+      float jag = -.46f + fabsf(fmodf(p.x * 5.5f + 20, 1) - .5f) * .16f;
+      s = smax(s, -slab(slab(fabsf(p.y - jag) - .060f, q.x - .44f), .4f - p.z), .03f);
+      s += (n - .5f) * .12f;
+      float crack = fabsf(noise(add(mul(p, 3.0f), v(3, 8, 1))) - .5f);
+      s += step01(.035f, 0, crack) * .030f;
+      put(d, m, s, M_ARMOR);
+      for (int i = 0; i < 5; i++) {
+        float t = i / 4.f - .5f;
+        put(d, m, lock(p, v(t * .95f, .74f - t * t * .6f, .30f), v(t * 1.50f, 1.18f - t * t * .5f, .44f), v(t * 1.25f + .16f, 1.76f - fabsf(t) * 1.0f, .02f), .20f), M_FLAME);
+        put(d, m, lock(p, v(t * 1.2f, .72f - t * t * .5f, -.22f), v(t * 1.75f, 1.12f - t * t * .5f, -.18f), v(t * 1.65f - .12f, 1.70f - fabsf(t) * .9f, -.52f), .22f), M_FLAME);
+      }
+      put(d, m, cone(q, v(.82f, .38f, .10f), v(1.22f, .86f, .04f), .18f, .02f), M_ARMOR);
+      break;
+    }
+    case SENTINEL: {
+      float s = box(p, v(0, .16f, -.10f), v(.88f, .84f, .88f), .52f);
+      float plate = box(p, v(0, -.02f, .50f), v(.74f, .60f, .42f), .26f);
+      put(d, m, smax(s, -box(p, v(0, -.02f, .84f), v(.79f, .65f, .34f), .28f), .03f), M_ARMOR);
+      put(d, m, plate, M_ARMOR2);
+      // One great lens, in a stepped housing.
+      V e = sub(p, v(0, .08f, .92f)); float r = sqrtf(e.x * e.x + e.y * e.y);
+      put(d, m, slab(r - .44f, fabsf(e.z + .06f) - .12f) - .02f, M_ARMOR);
+      put(d, m, sqrtf((r - .40f) * (r - .40f) + (e.z - .06f) * (e.z - .06f)) - .055f, M_TRIM);
+      put(d, m, ell(e, v(0, 0, -.02f), v(.35f, .35f, .16f)), M_VISOR);
+      // Smaller sensors, jaw pistons and cables.
+      for (int i = 0; i < 2; i++) { V c = v(.60f, .34f - i * .22f, .84f - i * .01f); put(d, m, sph(q, c, .085f), M_ARMOR); put(d, m, sph(q, add(c, v(.005f, 0, .05f)), .055f), M_GLOW); }
+      for (int i = 0; i < 5; i++) put(d, m, box(p, v((i - 2) * .15f, -.50f, .92f), v(.045f, .105f, .05f), .03f), M_RUBBER);
+      put(d, m, box(p, v(0, -.78f, .24f), v(.52f, .13f, .52f), .10f), M_ARMOR);
+      for (int i = 0; i < 2; i++) put(d, m, lock(q, v(.58f, -.62f, .52f - i * .22f), v(.98f, -.78f, .42f - i * .22f), v(.94f, -.18f, .02f - i * .18f), .072f), M_RUBBER);
+      V c = rotZ(sub(q, v(.96f, .12f, -.10f)), 1.5708f); float rad = sqrtf(c.x * c.x + c.z * c.z);
+      put(d, m, slab(rad - .25f, fabsf(c.y) - .10f) - .03f, M_ARMOR2);
+      put(d, m, box(q, v(1.04f, .56f, -.16f), v(.045f, .46f, .09f), .03f), M_ARMOR);
+      put(d, m, sph(q, v(1.04f, 1.05f, -.16f), .055f), M_GLOW);
+      put(d, m, slab(slab(fabsf(p.x) - .16f, fabsf(s) - .03f), .5f - p.y) - .01f, M_TRIM);
+      break;
+    }
+    case SHARK: {
+      float s = ell(p, v(0, .18f, -.12f), v(.98f, .90f, 1.04f));
+      s = smin(s, cone(v(p.x * .78f, p.y, p.z), v(0, .34f, .50f), v(0, .22f, 1.18f), .48f, .17f), .20f);
+      s = smin(s, ell(p, v(0, -.46f, .10f), v(.82f, .50f, .80f)), .16f);
+      s = smax(s, -ell(p, v(0, -.30f, .86f), v(.64f, .40f, .62f)), .05f);
+      for (int i = 0; i < 3; i++) s = smax(s, -cone(q, v(.92f - i * .02f, .0f, -.06f - i * .17f), v(.88f, -.36f, .0f - i * .17f), .022f, .022f), .02f);
+      put(d, m, s, M_ARMOR);
+      for (int side = -1; side <= 1; side += 2) put(d, m, sph(p, v(side * .60f, .36f, .66f), .125f), M_GLOW2);
+      for (int row = 0; row < 2; row++) for (int i = 0; i < 6; i++) {
+        float a = (i + .5f) * .235f, x = sinf(a) * (.56f - row * .06f), z = .44f + cosf(a) * (.60f - row * .07f);
+        put(d, m, cone(q, v(x, -.035f - a * .04f, z), v(x, -.24f + row * .05f - a * .03f, z - .03f), .066f, .004f), M_BONE);
+        put(d, m, cone(q, v(x, -.66f + a * .07f, z - .06f), v(x, -.46f - row * .04f + a * .05f, z - .08f), .062f, .004f), M_BONE);
+      }
+      V f = sub(p, v(0, .92f, -.20f));
+      put(d, m, smax(fmaxf(fabsf(f.x) - .075f + fmaxf(0, f.y) * .08f, dot(v(0, f.y, f.z), norm(v(0, .62f, 1))) - .34f), fmaxf(dot(v(0, f.y, f.z), norm(v(0, .40f, -1))) - .30f, -f.y - .2f), .05f), M_ARMOR);
+      put(d, m, lock(q, v(.90f, -.10f, -.30f), v(1.30f, -.20f, -.42f), v(1.46f, -.52f, -.70f), .17f), M_ARMOR);
+      break;
+    }
+    case KNIGHT: {
+      float s = ell(p, v(0, .18f, -.08f), v(1.0f, .98f, 1.05f));
+      s = smin(s, box(p, v(0, -.46f, .0f), v(.80f, .44f, .84f), .42f), .12f);
+      float sight = slab(slab(fabsf(p.y - .10f - q.x * .12f) - .085f, q.x - .62f), .3f - p.z);
+      s = smax(s, -sight, .02f);
+      put(d, m, s, M_ARMOR);
+      // A pointed visor with a narrow sight and breathing slots.
+      float ridge = q.x * .30f;
+      V k = v(p.x, p.y, p.z + ridge);
+      float vis = ell(k, v(0, -.14f, .18f), v(1.06f, .74f, 1.10f));
+      vis = smax(vis, -(p.z - .16f + p.y * .15f), .03f);
+      vis = smax(vis, -slab(slab(fabsf(p.y - .10f - q.x * .12f) - .066f, q.x - .60f), .05f - q.x), .015f);
+      vis = smax(vis, -ell(p, v(0, .05f, .0f), v(.90f, .80f, .90f)), .02f);
+      for (int i = 0; i < 4; i++) vis = fmaxf(vis, -slab(slab(q.x - .085f - i * .105f - .020f, .085f + i * .105f - .020f - q.x), fabsf(p.y + .36f) - .13f + i * .012f));
+      put(d, m, vis, M_ARMOR2);
+      float edge = fabsf(p.y - .31f - q.x * .12f);
+      put(d, m, p.z > .2f && q.x < .80f ? sqrtf(edge * edge + powf(ell(k, v(0, -.14f, .18f), v(1.06f, .74f, 1.10f)), 2)) - .036f : 9, M_TRIM);
+      float front = fabsf(p.x);
+      put(d, m, p.z > .6f && p.y < .30f && p.y > -.72f && fabsf(p.y - .1f) > .07f ? sqrtf(front * front + vis * vis) - .030f : 9, M_TRIM);
+      V c = rotZ(sub(q, v(1.0f, .12f, .02f)), 1.5708f);
+      put(d, m, slab(sqrtf(c.x * c.x + c.z * c.z) - .15f, fabsf(c.y) - .06f) - .02f, M_TRIM);
+      // Twin swept wings and a long plume.
+      for (int i = 0; i < 3; i++) put(d, m, lock(q, v(.96f, .26f + i * .10f, -.06f), v(1.34f - i * .04f, .56f + i * .20f, -.16f), v(1.24f - i * .12f, 1.06f + i * .28f, -.50f), .105f), M_TRIM);
+      put(d, m, lock(p, v(0, 1.08f, .10f), v(0, 1.72f, -.06f), v(0, 1.24f, -1.02f), .26f), M_CREST);
+      put(d, m, lock(p, v(.04f, 1.02f, -.1f), v(.02f, 1.40f, -.40f), v(0, .70f, -1.28f), .22f), M_CREST);
+      break;
+    }
+  }
+}
+
 static void robot(V p, float *d, int *m) {
   V q = v(fabsf(p.x), p.y, p.z);
   float shell = box(p, v(0, .05f, -.06f), v(.96f, .86f, .86f), .48f);
@@ -544,9 +834,9 @@ static float map(V p, int *m) {
   float d = 9; int id = 0;
   if (hasHead) {
     V q = toHead(p);
-    float far = len(v(q.x, q.y - .15f, q.z)) - 1.75f;
+    float far = len(v(q.x, q.y - .15f, q.z)) - (who >= ONI ? 2.0f : 1.75f);
     if (far > .4f) d = far / L.scale;
-    else { if (who == BOLT) robot(q, &d, &id); else { face(q, &d, &id); gear(q, &d, &id); } d /= L.scale; }
+    else { if (who >= ONI) helmet(q, &d, &id); else if (who == BOLT) robot(q, &d, &id); else { face(q, &d, &id); gear(q, &d, &id); } d /= L.scale; }
   }
   if (hasBody) body(p, &d, &id);
   *m = id;
@@ -582,6 +872,21 @@ static V normalAt(V p, float e) {
   return norm(add(add(mul(a, dist(add(p, mul(a, e)))), mul(b, dist(add(p, mul(b, e))))), add(mul(c, dist(add(p, mul(c, e)))), mul(d, dist(add(p, mul(d, e)))))));
 }
 
+// Expressive eye lights, shared by every helmet. Returns brightness.
+static float eyeLight(float px, float py, float ex, float ey, float w, float hh, float slant) {
+  float lit = 0;
+  for (int s = -1; s <= 1; s += 2) {
+    float x = (px - s * ex - gazeX * .10f) / w, y = (py - ey - gazeY * .12f) / hh, dd, k = s * x;
+    float an = slant;
+    if (mood == FOCUS) an += .55f; else if (mood == SAD) an = -.60f; else if (mood == SHOCK) an *= .3f;
+    float open = mood == BLINK ? .12f : mood == FOCUS ? .78f : mood == SAD ? .55f : mood == SHOCK ? 1.35f : mood == AIR ? 1.15f : 1;
+    if (mood == HAPPY) dd = fmaxf(fabsf(sqrtf(x * x + (y + .45f) * (y + .45f)) - .95f) - .30f, -(y + .05f));
+    else dd = fmaxf(sqrtf(x * x + y * y / (open * open)) - 1, (y - open * .35f - k * an) * .9f);
+    lit += step01(.10f, -.10f, dd) + .26f * expf(-fmaxf(dd, 0) * 2.6f);
+  }
+  return lit;
+}
+
 static V shade(V p, V rd, int m) {
   V h = toHead(p), n = normalAt(p, m == M_EYE ? .0015f : .0022f), vw = mul(rd, -1);
   V alb = v(.5f, .5f, .5f), glow = v(0, 0, 0);
@@ -589,7 +894,7 @@ static V shade(V p, V rd, int m) {
   float bumpAmt = 0; V bs = v(1, 1, 1);
   switch (m) {
     case M_SKIN: case M_LID: {
-      alb = L.skin; rough = .44f; sss = 1;
+      alb = L.skin; rough = .52f; sss = 1;
       float ax = fabsf(h.x);
       float blush = expf(-((ax - .50f) * (ax - .50f) * 11 + (h.y + .20f) * (h.y + .20f) * 13)) * (h.z > 0);
       float nose = expf(-(h.x * h.x * 34 + (h.y + .22f) * (h.y + .22f) * 24)) * (h.z > .7f);
@@ -661,8 +966,15 @@ static V shade(V p, V rd, int m) {
     case M_PLASTIC2: alb = who == BOLT ? hex(0x2d8fe0) : hex(0xf0701e); rough = .28f; coat = .7f; break;
     case M_METAL: alb = hex(0xaab4c0); rough = .26f; metal = 1; break;
     case M_GOLD: alb = hex(0xf0b340); rough = .22f; metal = 1; break;
-    case M_GLOW: alb = v(.1f, .1f, .1f); glow = mul(who == ZURI ? hex(0xff4fd0) : who == TORU ? hex(0x4ff0d8) : who == TARA ? hex(0xff8a2a) : hex(0x35e4ff), 2.6f); break;
-    case M_GLOW2: alb = v(.1f, .1f, .1f); glow = mul(hex(0xffc43a), who == MOSS ? 1.1f : 2.6f); break;
+    case M_GLOW: alb = v(.1f, .1f, .1f); glow = mul(who == ZURI ? hex(0xff4fd0) : who == ONI ? hex(0xffb020) : who == TITAN ? hex(0xff7a1a) : who == NITRO ? hex(0xff3fa8) : who == SENTINEL ? hex(0xff3030) : who == TORU ? hex(0x4ff0d8) : who == TARA ? hex(0xff8a2a) : hex(0x35e4ff), 2.6f); break;
+    case M_GLOW2: if (who == DRAKE) {
+        float lit = eyeLight(h.x, h.y, .385f, .215f, .115f, .080f, .40f), slit = step01(.010f, .030f, fabsf(fabsf(h.x - gazeX * .10f) - .385f));
+        alb = v(.02f, .01f, .01f); rough = .1f; glow = mul(L.iris, lit * 2.6f * (mood == HAPPY || mood == BLINK ? 1 : .15f + .85f * slit)); break; }
+      if (who == SHARK) { // a living, black eye
+        V e = sub(h, v((h.x > 0 ? 1 : -1) * .60f, .36f, .66f));
+        float lit = eyeLight(h.x, h.y, .63f, .37f, .060f, .060f, .4f);
+        (void)e; alb = v(.012f, .012f, .016f); rough = .06f; coat = 1; glow = mul(hex(0x8fe6ff), lit * 2.2f); break; }
+      alb = v(.1f, .1f, .1f); glow = mul(hex(0xffc43a), who == MOSS ? 1.1f : 2.6f); break;
     case M_STONE: {
       float a = fbm(mul(h, 5)), b = noise(mul(h, 22));
       alb = mixv(hex(0x6c746e), hex(0xb0b5a6), a); alb = mul(alb, .82f + b * .34f); rough = .88f;
@@ -677,6 +989,81 @@ static V shade(V p, V rd, int m) {
       break;
     }
     case M_MOSS: alb = mixv(hex(0x3f6a1f), hex(0x9cc244), fbm(mul(h, 9))); rough = .95f; bumpAmt = .9f; bs = v(30, 30, 30); sss = .2f; break;
+    case M_ARMOR: switch (who) {
+        case ONI: alb = hex(0x17181d); rough = .22f; coat = .9f; break;
+        case SKULL: alb = hex(0x5d626b); rough = .42f; metal = 1; break;
+        case TITAN: alb = mul(hex(0x59636f), .85f + noise(mul(h, 7)) * .3f); rough = .36f; metal = .85f; break;
+        case DRAKE: alb = mixv(hex(0x23232b), hex(0x8c1420), step01(.10f, .75f, h.y + (noise(mul(h, 6)) - .5f) * .35f) * .9f); rough = .34f; coat = .35f; break;
+        case GLADIATOR: alb = mixv(hex(0xb8772e), hex(0x7d4d1e), fbm(mul(h, 4)) * .8f); rough = .30f; metal = 1; break;
+        case WARLORD: alb = mul(hex(0x858d98), .70f + fbm(mul(h, 6)) * .55f); rough = .40f; metal = 1; break;
+        case NITRO: { alb = hex(0x15161c); rough = .16f; coat = 1;
+          float st = h.y - .50f - fabsf(h.x) * .55f; if (st > .10f && st < .24f) alb = hex(0xff2f9a); else if (st > .28f && st < .33f) alb = hex(0xf5f5f7);
+          if (h.y < -.36f && fabsf(h.x) > .40f && fabsf(h.x) + h.y * .5f < .42f) alb = hex(0xff2f9a); break; }
+        case MAGMA: { alb = mul(hex(0x2b2422), .7f + fbm(mul(h, 7)) * .8f); rough = .85f; bumpAmt = .6f; bs = v(15, 15, 15);
+          float ck = fabsf(noise(add(mul(h, 3.0f), v(3, 8, 1))) - .5f), fl = step01(.048f, .006f, ck);
+          glow = mul(mixv(hex(0xff3a08), hex(0xffd24a), fl * fl), fl * 2.2f); break; }
+        case SENTINEL: alb = hex(0xe6eaee); rough = .24f; coat = .8f; break;
+        case SHARK: alb = mixv(hex(0xe8eef2), hex(0x3d6f8e), step01(-.30f, -.02f, h.y - fabsf(h.x) * .10f)); rough = .30f; coat = .5f; bumpAmt = .08f; bs = v(50, 50, 50);
+          if (h.z > .2f && h.y < .02f && h.y > -.75f && len(v(h.x / .62f, (h.y + .30f) / .38f, 0)) < 1.02f) alb = hex(0x8c2c38); break;
+        case KNIGHT: alb = mul(hex(0x3f4654), .8f + fbm(mul(h, 5)) * .4f); rough = .30f; metal = 1; break;
+      } break;
+    case M_ARMOR2: switch (who) {
+        case ONI: alb = mul(hex(0xb3141c), .85f + noise(mul(h, 9)) * .25f); rough = .24f; coat = .8f; break;
+        case TITAN: alb = hex(0xf2b01e); rough = .34f; coat = .5f; if (sinf((h.x + h.y) * 34) > .0f && h.y < -.62f) alb = hex(0x1c1f24); break;
+        case DRAKE: alb = hex(0xd9472b); rough = .4f; break;
+        case WARLORD: alb = hex(0x2c3037); rough = .55f; metal = .6f; break;
+        case NITRO: alb = hex(0xff2f9a); rough = .2f; coat = .9f; break;
+        case SENTINEL: alb = hex(0x252b34); rough = .32f; coat = .5f; break;
+        case KNIGHT: alb = mul(hex(0x5a6378), .8f + fbm(mul(h, 5)) * .4f); rough = .26f; metal = 1; break;
+      } break;
+    case M_TRIM: switch (who) {
+        case SKULL: case KNIGHT: case ONI: case WARLORD: alb = hex(0xe0a53a); rough = .24f; metal = 1; break;
+        case GLADIATOR: alb = hex(0xf2c65a); rough = .22f; metal = 1; break;
+        case DRAKE: alb = mixv(hex(0x17161a), hex(0xc98a3c), step01(.95f, 1.75f, len(h))); rough = .30f; break;
+        default: alb = hex(0xd8342c); rough = .26f; coat = .8f; break;
+      } break;
+    case M_BONE: {
+      float a = fbm(mul(h, 6)); alb = mixv(hex(0xe9dec2), hex(0xa88f66), step01(.50f, .85f, a) * .7f); rough = .48f; spec = .05f;
+      if (who == WARLORD) alb = mixv(hex(0xe8d7b0), hex(0x3a2a1e), step01(1.15f, 1.70f, h.y)); 
+      if (who == SKULL) { float ck = fabsf(noise(add(mul(h, 2.2f), v(1, 6, 2))) - .5f); alb = mul(alb, .45f + .55f * step01(0, .022f, ck)); bumpAmt = .18f; bs = v(24, 24, 24); }
+      if (who == SHARK) alb = hex(0xf6f4ea);
+      break;
+    }
+    case M_CREST: alb = who == KNIGHT ? hex(0x6b2fc4) : hex(0xc41f1f); rough = .8f; bumpAmt = .7f; bs = v(46, 6, 46); break;
+    case M_FLAME: { float t = step01(.75f, 1.65f, h.y); alb = hex(0x601000); rough = .6f; glow = mul(mixv(hex(0xff3408), hex(0xffd040), t), 1.15f + .5f * noise(mul(h, 5))); break; }
+    case M_VOID: {
+      alb = v(.010f, .010f, .014f); rough = .7f;
+      float lit = 0;
+      switch (who) {
+        case ONI: lit = eyeLight(h.x, h.y, .315f, .035f, .115f, .060f, .25f); break;
+        case SKULL: lit = eyeLight(h.x, h.y, .33f, .02f, .115f, .115f, 0); break;
+        case TITAN: lit = eyeLight(h.x, h.y, .36f, .11f, .25f, .085f, .30f); break;
+        case DRAKE: lit = eyeLight(h.x, h.y, .345f, .19f, .135f, .085f, .35f); break;
+        case GLADIATOR: lit = eyeLight(h.x, h.y, .325f, .05f, .135f, .075f, .22f); break;
+        case WARLORD: lit = eyeLight(h.x, h.y, .32f, .02f, .120f, .085f, .15f); break;
+        case MAGMA: lit = eyeLight(h.x, h.y, .315f, .02f, .160f, .080f, .35f);
+          if (h.y < -.25f) lit += .55f; break;
+        case KNIGHT: lit = eyeLight(h.x, h.y, .30f, .12f, .170f, .075f, .20f); break;
+        default: break;
+      }
+      glow = mul(L.iris, lit * 2.6f); break;
+    }
+    case M_VISOR: {
+      alb = v(.010f, .010f, .016f); rough = .06f; coat = 1;
+      if (who == SENTINEL) {
+        float x = h.x - gazeX * .10f, y = h.y - .08f - gazeY * .10f, r = sqrtf(x * x + y * y);
+        float R = mood == SHOCK ? .085f : mood == FOCUS ? .115f : mood == AIR ? .17f : .145f;
+        float lid = mood == BLINK ? .02f : mood == FOCUS ? .10f : mood == SAD ? .03f : 1;
+        float core = step01(R + .02f, R - .02f, r), ring = expf(-fabsf(r - .25f) * 60) * .8f;
+        float cut = mood == HAPPY ? step01(-.03f, .02f, y + .04f - x * x * 1.5f) : step01(lid + .02f, lid - .01f, y);
+        if (mood == BLINK) cut *= step01(-.05f, -.02f, y);
+        glow = add(mul(L.iris, (core * 2.8f + .5f * expf(-r * 7) + ring) * cut), mul(v(1, .85f, .8f), step01(R * .45f, R * .2f, r) * 2 * cut));
+      } else {
+        alb = mixv(hex(0x2a0a3c), hex(0x05203c), step01(-.1f, .4f, h.y));
+        glow = mul(L.iris, eyeLight(h.x, h.y, .36f, .12f, .23f, .070f, .45f) * 1.9f);
+      }
+      break;
+    }
     case M_LEAF: alb = hex(0x6fc23a); rough = .4f; sss = .5f; break;
     case M_RUBBER: alb = hasBody && !(who == BOLT && p.y > -.95f) ? mul(kitDark, .75f) : hex(0x1b222b); rough = .80f; break;
     case M_SCREEN: {
@@ -738,6 +1125,8 @@ static V shade(V p, V rd, int m) {
   float rA = fmaxf(dot(n, rimA), 0) * ao, rB = fmaxf(dot(n, rimB), 0) * ao;
   light = add(light, add(mul(v(.62f, .82f, 1.0f), rA * 1.5f), mul(v(1.0f, .78f, .58f), rB * .9f)));
   if (sss > 0) light = add(light, mul(v(.55f, .12f, .06f), (1 - ao) * .35f * sss));
+  int skin = m == M_SKIN || m == M_LID || m == M_LIP;
+  if (skin) light = mulv(light, v(.76f, .71f, .68f));
   V col = mulv(alb, mul(light, (1 - metal) * .60f));
   // Highlights.
   V f0 = mixv(v(spec, spec, spec), alb, metal);
@@ -751,8 +1140,9 @@ static V shade(V p, V rd, int m) {
   if (metal > 0) col = add(col, mul(alb, .30f * ao));
   if (metal > 0) col = add(col, mul(mulv(mixv(alb, v(1, 1, 1), fr), env), .75f * (.45f + ao * .55f)));
   else col = add(col, mul(env, (spec + (1 - spec) * fr * .6f) * (gl * .8f + coat * .9f) * (.35f + ao * .65f)));
+  if (skin) col = mul(col, .96f);
   // Soft fresnel edge separates the silhouette from any court.
-  col = add(col, mul(mulv(mixv(alb, v(1, 1, 1), .45f), v(.75f, .88f, 1.0f)), powf(1 - nv, 3.2f) * .34f * ao * (n.x > -.2f ? 1 : .55f)));
+  col = add(col, mul(mulv(mixv(alb, v(1, 1, 1), .45f), v(.75f, .88f, 1.0f)), powf(1 - nv, 3.2f) * (skin ? .20f : .34f) * ao * (n.x > -.2f ? 1 : .55f)));
   if (m == M_EYE && who != MOSS) {
     float side = h.x > 0 ? 1 : -1;
     V e = norm(sub(h, v(side * L.eyeX, .02f, EZ)));
@@ -781,10 +1171,13 @@ int main(int argc, char **argv) {
   else {
     unsigned accent[8] = { 0xd8402c, 0xf0641e, 0x2f7fb8, 0x5f8a35, 0x8a3fe0, 0x128a82, 0xf0701e, 0x2d8fe0 };
     setup(a, b, yaw); headYaw = yaw * .62f; headPitch = -.02f; hasBody = 1; hero = 1; poseFor(20);
-    kitMain = hex(accent[a]); kitDark = kits[2][1]; kitTrim = kits[2][2];
+    kitMain = hex(accent[a & 7]); kitDark = kits[2][1]; kitTrim = kits[2][2];
     span = 2.52f; cy = -.78f; W = size * 4 / 5;
+    // "body" and "helm" give the two layers of a portrait with a helmet on.
+    if (!strcmp(kind, "hero-body")) hasHead = 0;
+    if (!strcmp(kind, "hero-helm")) hasBody = 0;
   }
-  if (hasHead && who != BOLT) buildDepth();
+  if (hasHead && who < BOLT) buildDepth();
   unsigned char *out = calloc(W * Hh, 4);
   int g = (int)(sqrtf(spp) + .5f);
 #pragma omp parallel for schedule(dynamic, 4)

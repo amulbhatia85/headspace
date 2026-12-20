@@ -1,5 +1,6 @@
 import { isCharacterId, type CharacterId } from './characters';
 import { isCourtId } from './courts';
+import { isHelmetChoice, type HelmetChoice } from './helmets';
 import { isPowerId, type PowerId } from './powers';
 import Peer, { type DataConnection } from 'peerjs';
 import {
@@ -134,6 +135,10 @@ function sanitizeState(value: unknown): RemoteState | null {
     const id = Array.isArray(state.powers) ? state.powers[index] : null;
     return isPowerId(id) ? id : 'fire';
   };
+  const helmet = (index: number): HelmetChoice => {
+    const id = Array.isArray(state.helmets) ? state.helmets[index] : null;
+    return isHelmetChoice(id) ? id : 'none';
+  };
   const character = (index: number): CharacterId => {
     const id = Array.isArray(state.characters) ? state.characters[index] : null;
     return isCharacterId(id) ? id : 'milo';
@@ -163,6 +168,7 @@ function sanitizeState(value: unknown): RemoteState | null {
     powersOn: state.powersOn === true,
     powers: [power(0), power(1)],
     characters: [character(0), character(1)],
+    helmets: [helmet(0), helmet(1)],
     court: isCourtId(state.court) ? state.court : 'courtyard',
     floating: amount(state.floating, 10),
     floatSide: state.floatSide === 1 ? 1 : 0,
@@ -207,6 +213,7 @@ export function createRemoteState(engine: GameEngine): RemoteState {
     powersOn: engine.powersOn,
     powers: [...engine.powers],
     characters: [...engine.characters],
+    helmets: [...engine.helmets],
     court: engine.court,
     floating: timer(engine.floating),
     floatSide: engine.floatSide,
@@ -242,6 +249,8 @@ export class NetworkSession {
   rivalPower: PowerId = 'fire';
   character: CharacterId = 'milo';
   rivalCharacter: CharacterId = 'bolt';
+  helmet: HelmetChoice = 'none';
+  rivalHelmet: HelmetChoice = 'none';
   private guestClosed = false;
   private hostAttempts = 0;
   private timeout: ReturnType<typeof setTimeout> | null = null;
@@ -360,7 +369,7 @@ export class NetworkSession {
     connection.on('open', () => {
       if (this.stopped) return;
       if (initiator) {
-        connection.send({ type: 'hello', name: this.info.selfName, courtWidth: this.courtWidth, power: this.power, character: this.character });
+        connection.send({ type: 'hello', name: this.info.selfName, courtWidth: this.courtWidth, power: this.power, character: this.character, helmet: this.helmet });
       }
       this.update({ status: 'connected', error: '' });
       this.startPing();
@@ -381,6 +390,7 @@ export class NetworkSession {
         this.rivalCourtWidth = cleanCourtWidth(message.courtWidth);
         if (isPowerId(message.power)) this.rivalPower = message.power;
         if (isCharacterId(message.character)) this.rivalCharacter = message.character;
+        if (isHelmetChoice(message.helmet)) this.rivalHelmet = message.helmet;
         this.clearTimeout();
         this.update({ status: 'connected', rivalName, error: '' });
         this.send({ type: 'welcome', name: this.info.selfName });
@@ -402,6 +412,9 @@ export class NetworkSession {
         break;
       case 'choose-character':
         if (this.info.role === 'host' && isCharacterId(message.character)) this.rivalCharacter = message.character;
+        break;
+      case 'choose-helmet':
+        if (this.info.role === 'host' && isHelmetChoice(message.helmet)) this.rivalHelmet = message.helmet;
         break;
       case 'use-power':
         if (this.info.role === 'host') this.handlers.onEvent({ type: 'use-power' });
@@ -506,6 +519,11 @@ export class NetworkSession {
   chooseCharacter(character: CharacterId) {
     this.character = character;
     if (this.info.role === 'guest') this.send({ type: 'choose-character', character });
+  }
+
+  chooseHelmet(helmet: HelmetChoice) {
+    this.helmet = helmet;
+    if (this.info.role === 'guest') this.send({ type: 'choose-helmet', helmet });
   }
 
   sendUsePower() {

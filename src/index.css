@@ -864,3 +864,19 @@ kbd { display: inline-flex; align-items: center; justify-content: center; min-wi
   .match-setup .character-card p { font-size: 13px; }
 }
 @media (prefers-reduced-motion: reduce) { .character-stage img { animation: none; } }
+
+/* Helmets */
+.hero-figure { position: relative; display: grid; justify-items: center; animation: hero-in 320ms cubic-bezier(.2,.8,.3,1.1) both; }
+.hero-figure img { grid-area: 1 / 1; }
+.character-stage .hero-figure img { animation: none; }
+.character-grid.helmet-grid { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+.helmet-grid button { justify-content: flex-start; padding: 8px 2px 7px; }
+.helmet-grid button span { line-height: 1.2; }
+.helmet-grid .avatar { width: min(62px, 100%) !important; background: radial-gradient(circle at 35% 25%, #7c8894, #2b333d) !important; }
+.helmet-grid button[aria-pressed=true] { border-color: #304d3d; background: #e9efd8; }
+@media (max-width: 700px) {
+  .character-grid.helmet-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .hero-figure { width: 100%; }
+  .setup-tabs button { font-size: 13px; padding: 0 2px; }
+}
+@media (prefers-reduced-motion: reduce) { .hero-figure { animation: none; } }

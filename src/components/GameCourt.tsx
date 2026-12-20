@@ -247,13 +247,13 @@ export function GameCourt({ engine, snapshot, blocked, onStart, onInteract, onLe
       <div className="paper-texture" aria-hidden="true" />
       <div className="court-name"><Icon name="map" size={17} /><span>{COURTS[snapshot.court].name.toUpperCase()}<small>{COURTS[snapshot.court].text.toUpperCase()}</small></span></div>
       {snapshot.practice !== null ? <TutorialCard lesson={snapshot.practice} done={snapshot.practiceDone} onSkip={onSkipTutorial} /> : <div className="scoreboard" aria-label={`Score: ${names[0]} ${snapshot.score[0]}, ${names[1]} ${snapshot.score[1]}`}>
-        <div className="score-player human"><Avatar id={snapshot.characters[0]} side={0} mood={scoreMood(0)} /><span><b>{online ? names[0] : local ? 'PLAYER 1' : 'YOU'}</b><small>{online ? (onlineRole === 'host' ? 'You · Host' : 'Host') : local ? snapshot.powersOn ? 'A / D, W, S, E' : 'A / D, W, S' : 'The human'}</small></span></div>
+        <div className="score-player human"><Avatar id={snapshot.characters[0]} helmet={snapshot.helmets[0]} side={0} mood={scoreMood(0)} /><span><b>{online ? names[0] : local ? 'PLAYER 1' : 'YOU'}</b><small>{online ? (onlineRole === 'host' ? 'You · Host' : 'Host') : local ? snapshot.powersOn ? 'A / D, W, S, E' : 'A / D, W, S' : 'The human'}</small></span></div>
         <div className="score-numbers">
           <span className="score-number human-score" key={`human-${snapshot.score[0]}`}>{String(snapshot.score[0]).padStart(2, '0')}</span>
           <span className="score-separator">:</span>
           <span className="score-number bot-score" key={`bot-${snapshot.score[1]}`}>{String(snapshot.score[1]).padStart(2, '0')}</span>
         </div>
-        <div className="score-player bot"><span><b>{online ? names[1] : local ? 'PLAYER 2' : 'THE BOT'}</b><small>{online ? (onlineRole === 'guest' ? 'You · Guest' : 'Guest') : local ? (snapshot.powersOn ? 'Arrows and /' : 'Arrow keys') : CHARACTERS[snapshot.characters[1]].name}</small></span><Avatar id={snapshot.characters[1]} side={1} mood={scoreMood(1)} /></div>
+        <div className="score-player bot"><span><b>{online ? names[1] : local ? 'PLAYER 2' : 'THE BOT'}</b><small>{online ? (onlineRole === 'guest' ? 'You · Guest' : 'Guest') : local ? (snapshot.powersOn ? 'Arrows and /' : 'Arrow keys') : CHARACTERS[snapshot.characters[1]].name}</small></span><Avatar id={snapshot.characters[1]} helmet={snapshot.helmets[1]} side={1} mood={scoreMood(1)} /></div>
       </div>}
       {snapshot.powersOn && snapshot.phase !== 'ready' && <PowerBars powers={snapshot.powers} meters={snapshot.meters} local={local} ownSide={online ? ownOnline : 0} practice={snapshot.practice !== null} />}
       {snapshot.matchPoint !== null && ['playing', 'countdown'].includes(snapshot.phase) && <span className={`match-point-tag ${snapshot.powersOn ? 'has-bars' : ''} ${snapshot.matchPoint === 1 ? 'is-coral' : ''}`}>MATCH POINT</span>}
@@ -292,7 +292,7 @@ export function GameCourt({ engine, snapshot, blocked, onStart, onInteract, onLe
         <span className="keyboard-hint">press <kbd>P</kbd> to resume</span>
       </div>}
       {snapshot.phase === 'over' && <div className="over-screen game-state frosted-state" aria-live="polite">
-        <div className="winner-portrait"><Avatar id={snapshot.characters[snapshot.winner ?? 0]} side={snapshot.winner ?? 0} size={76} mood="happy" /></div>
+        <div className="winner-portrait"><Avatar id={snapshot.characters[snapshot.winner ?? 0]} helmet={snapshot.helmets[snapshot.winner ?? 0]} side={snapshot.winner ?? 0} size={76} mood="happy" /></div>
         <p className="start-eyebrow">{online ? 'GOOD GAME, BOTH OF YOU' : local ? 'GOOD GAME, BOTH OF YOU' : snapshot.winner === 0 ? 'THE COURT IS YOURS' : 'GOOD GAME, HUMAN'}</p>
         <h2>{local || online ? <>{names[snapshot.winner ?? 0]} <em>wins!</em></> : snapshot.winner === 0 ? <>That&apos;s a <em>win.</em></> : <>One more <em>round?</em></>}</h2>
         <p className="state-description">{local || online ? `${names[snapshot.winner ?? 0]} takes it, ${snapshot.score[snapshot.winner ?? 0]} to ${snapshot.score[snapshot.winner === 0 ? 1 : 0]}. Same time, same court?` : snapshot.winner === 0 ? `You take the match, ${snapshot.score[0]} to ${snapshot.score[1]}. Nicely headed.` : `The bot takes it, ${snapshot.score[1]} to ${snapshot.score[0]}. Your rematch is waiting.`}</p>

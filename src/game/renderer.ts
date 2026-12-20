@@ -552,7 +552,7 @@ function drawPlayer(ctx: CanvasRenderingContext2D, engine: GameEngine, player: P
   const flip = player.dash > 0 ? player.dashDirection < 0 : running ? player.vx < 0 : player.side === 1;
   const gaze = Math.atan2(ball.y - player.y, ball.x - player.x);
   const face: Face = {
-    mood, time: reducedMotion ? 0 : time,
+    mood, time: reducedMotion ? 0 : time, helmet: engine.helmets[player.side],
     // The head turns to follow the ball.
     lookX: mood === 'sad' ? 0 : Math.cos(gaze) * 2.3,
     lookY: Math.sin(gaze) * 1.8,

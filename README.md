@@ -35,6 +35,7 @@ npm run preview
   - **Low Gravity**: your half floats for 7 seconds and every hit in the air blazes.
 - Turn **Powers** off in the mode menu for **Classic**: the same game with no meter. Online, the host's setting applies.
 - Choose from **eight head-first strikers** (Milo, Ember, Bodo, Moss, Zuri, Toru, Tara, Bolt) and **five courts** (The Courtyard, Sunset Beach, Neon City, Frost Peak, Grand Arena) in the mode menu. War-painted, scarred and armoured, each brings a signature power, which can be changed. Neither choice affects physics.
+- Cover the face with one of **eleven helmets** in the Helmet tab, or play without one. Any character can wear any helmet, and most bots bring their own.
 - **Music** has its own switch in the header. **Sound off** silences everything.
 - New players can choose **Learn in 30 seconds** for a playable, unscored tutorial.
 - Both players can move and jump simultaneously. Hold jump to jump again on landing.
@@ -65,6 +66,7 @@ Online multiplayer is direct peer-to-peer, not a persistent game server. It supp
 - `src/game/engine.ts`: fixed 240 Hz physics, trajectory prediction, shared player movement, circle-circle and circle-rectangle collision resolution, scoring, and state transitions.
 - `src/game/characters.ts`: names, signature powers, and drawing from the 3D character sprites: five head angles, seven expressions, and seventeen body poses.
 - `tools/characters`: the renderer that sculpts and lights the cast in 3D, and the script that writes `public/characters`. Only needed to change how a character looks.
+- `src/game/helmets.ts`: helmet names, descriptions, and colors.
 - `src/game/courts.ts` and `src/game/scenery.ts`: court palettes, music, painted backdrops, moving light, and weather.
 - `src/components/Avatar.tsx`: character portraits and court thumbnails.
 - `src/game/powers.ts`: power names, descriptions, charge rates, and every balance number.

@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { characterAsset, CHARACTER_IDS, CHARACTERS, type CharacterId } from '../game/characters';
 import { COURT_IDS, COURTS, type CourtId } from '../game/courts';
+import { HELMET_IDS, HELMETS, type HelmetChoice } from '../game/helmets';
 import { POWER_IDS, POWERS, type PowerId } from '../game/powers';
 import { Avatar, CourtThumb } from './Avatar';
 import { Icon } from './Icons';
@@ -8,6 +9,8 @@ import { Icon } from './Icons';
 interface Props {
   characters: [CharacterId, CharacterId];
   onCharacter: (side: 0 | 1, id: CharacterId) => void;
+  helmets: [HelmetChoice, HelmetChoice];
+  onHelmet: (side: 0 | 1, id: HelmetChoice) => void;
   powersOn: boolean;
   powers: [PowerId, PowerId];
   onPower: (side: 0 | 1, id: PowerId) => void;
@@ -19,14 +22,17 @@ interface Props {
   ownSide?: 0 | 1;
 }
 
-type Tab = 'character' | 'power' | 'court';
+type Tab = 'character' | 'helmet' | 'power' | 'court';
 
-export function MatchSetup({ characters, onCharacter, powersOn, powers, onPower, onTogglePowers, court, onCourt, twoPlayers = false, ownSide = 0 }: Props) {
+export function MatchSetup({ characters, onCharacter, helmets, onHelmet, powersOn, powers, onPower, onTogglePowers, court, onCourt, twoPlayers = false, ownSide = 0 }: Props) {
   const [tab, setTab] = useState<Tab>('character');
   const [side, setSide] = useState<0 | 1>(0);
   const character = CHARACTERS[characters[side]];
   const power = POWERS[powers[side]];
-  const tabs: [Tab, string][] = [['character', 'Character'], ['power', 'Power'], ...(onCourt ? [['court', 'Court'] as [Tab, string]] : [])];
+  const helmet = helmets[side] === 'none' ? null : HELMETS[helmets[side]];
+  // On the Helmet tab the stage takes the helmet's colors and describes it.
+  const theme = tab === 'helmet' && helmet ? helmet : character;
+  const tabs: [Tab, string][] = [['character', 'Character'], ['helmet', 'Helmet'], ['power', 'Power'], ...(onCourt ? [['court', 'Court'] as [Tab, string]] : [])];
   return <section className="match-setup" aria-label="Match setup">
     <div className="setup-tabs" role="group" aria-label="Match setup">
       {tabs.map(([id, label]) => <button key={id} aria-pressed={tab === id} onClick={() => setTab(id)}>{label}</button>)}
@@ -41,19 +47,26 @@ export function MatchSetup({ characters, onCharacter, powersOn, powers, onPower,
       {tab === 'power' && onTogglePowers && <label className="power-switch"><input type="checkbox" role="switch" checked={powersOn} onChange={(event) => onTogglePowers(event.target.checked)} /><i aria-hidden="true" /><span>Powers</span></label>}
     </div>}
 
-    {tab === 'character' && <>
-      <div className="character-stage" style={{ '--hero': character.main, '--hero-dark': character.dark, '--hero-accent': character.accent } as React.CSSProperties}>
-        <img key={character.id} src={characterAsset(`${character.id}-full`)} width={720} height={900} alt={`${character.name}, full figure`} />
+    {(tab === 'character' || tab === 'helmet') && <>
+      <div className="character-stage" style={{ '--hero': theme.main, '--hero-dark': theme.dark, '--hero-accent': theme.accent } as React.CSSProperties}>
+        <div className="hero-figure" key={`${character.id}-${helmets[side]}`} role="img" aria-label={`${character.name}${helmet ? ` wearing the ${helmet.name} helmet` : ''}`}>
+          {helmet
+            ? <><img src={characterAsset(`${character.id}-body`)} width={720} height={900} alt="" /><img src={characterAsset(`helm-${helmet.id}-full`)} width={720} height={900} alt="" /></>
+            : <img src={characterAsset(`${character.id}-full`)} width={720} height={900} alt="" />}
+        </div>
         <div className="character-card" aria-live="polite">
-          <small>{character.role}</small>
-          <h3>{character.name}</h3>
-          <p>{character.text}</p>
-          {powersOn && <span className="character-power"><Icon name={character.power} size={17} /><span><b>{POWERS[character.power].name}</b>Signature power</span></span>}
+          <small>{tab === 'character' ? character.role : helmet?.style ?? 'No helmet'}</small>
+          <h3>{tab === 'character' ? character.name : helmet?.name ?? character.name}</h3>
+          <p>{tab === 'character' ? character.text : helmet?.text ?? 'Pick a helmet below to cover the face. It is only for looks.'}</p>
+          {tab === 'character' && powersOn && <span className="character-power"><Icon name={character.power} size={17} /><span><b>{POWERS[character.power].name}</b>Signature power</span></span>}
         </div>
       </div>
-      <div className="character-grid">{CHARACTER_IDS.map((id) => <button key={id} aria-pressed={characters[side] === id} onClick={() => onCharacter(side, id)} style={{ '--hero': CHARACTERS[id].main } as React.CSSProperties}>
+      {tab === 'character' && <div className="character-grid">{CHARACTER_IDS.map((id) => <button key={id} aria-pressed={characters[side] === id} onClick={() => onCharacter(side, id)} style={{ '--hero': CHARACTERS[id].main } as React.CSSProperties}>
         <Avatar id={id} size={54} side={twoPlayers ? side : ownSide} mood={characters[side] === id ? 'happy' : 'calm'} /><span>{CHARACTERS[id].name}</span>
-      </button>)}</div>
+      </button>)}</div>}
+      {tab === 'helmet' && <div className="character-grid helmet-grid">{(['none', ...HELMET_IDS] as HelmetChoice[]).map((id) => <button key={id} aria-pressed={helmets[side] === id} onClick={() => onHelmet(side, id)} style={{ '--hero': id === 'none' ? character.main : HELMETS[id].accent } as React.CSSProperties}>
+        <Avatar id={character.id} helmet={id} size={54} side={twoPlayers ? side : ownSide} /><span>{id === 'none' ? 'No helmet' : HELMETS[id].name}</span>
+      </button>)}</div>}
     </>}
 
     {tab === 'power' && (powersOn ? <>

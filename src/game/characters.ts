@@ -1,3 +1,4 @@
+import { HELMETS, type HelmetChoice } from './helmets';
 import type { PowerId } from './powers';
 
 // The cast is sculpted and lit in 3D by tools/characters, then drawn from
@@ -43,6 +44,7 @@ export interface Face {
   strain?: number;
   charge?: number;
   frozen?: boolean;
+  helmet?: HelmetChoice;
 }
 
 type Ctx = CanvasRenderingContext2D;
@@ -81,7 +83,7 @@ function sheet(name: string): HTMLImageElement | null {
 }
 
 // Shown for the moment before a sheet arrives.
-function drawPlaceholder(ctx: Ctx, info: CharacterInfo) {
+function drawPlaceholder(ctx: Ctx, info: { main: string; dark: string; accent: string }) {
   const shade = ctx.createRadialGradient(-10, -13, 3, 0, 0, RADIUS + 3);
   shade.addColorStop(0, info.accent);
   shade.addColorStop(0.6, info.main);
@@ -94,8 +96,8 @@ function drawPlaceholder(ctx: Ctx, info: CharacterInfo) {
 
 // Draws a head of radius 29 around the origin.
 export function drawHead(ctx: Ctx, id: CharacterId, face: Face) {
-  const info = CHARACTERS[id];
-  const { charge = 0, strain = 0, motion = 0 } = face;
+  const { charge = 0, strain = 0, motion = 0, helmet = 'none' } = face;
+  const info = helmet === 'none' ? CHARACTERS[id] : HELMETS[helmet];
   if (charge >= 1) {
     // A full power meter lights the character from behind.
     const glow = ctx.createRadialGradient(0, 0, RADIUS * 0.8, 0, 0, RADIUS * 1.65);
@@ -106,7 +108,7 @@ export function drawHead(ctx: Ctx, id: CharacterId, face: Face) {
     ctx.arc(0, 0, RADIUS * 1.65, 0, Math.PI * 2);
     ctx.fill();
   }
-  const image = sheet(id);
+  const image = sheet(helmet === 'none' ? id : `helm-${helmet}`);
   if (!image) { drawPlaceholder(ctx, info); return; }
   const shut = face.blink && face.mood !== 'happy' && face.mood !== 'shock';
   const row = MOOD_ROWS[shut ? 'blink' : face.mood];

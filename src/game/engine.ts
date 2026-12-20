@@ -1,5 +1,6 @@
 import { CHARACTER_IDS, CHARACTERS, type CharacterId } from './characters';
 import type { CourtId } from './courts';
+import { HELMET_IDS, type HelmetChoice } from './helmets';
 import { CHARGE, isPowerId, POWER_RULES, POWERS, type PowerId } from './powers';
 
 export type Difficulty = 'chill' | 'rally' | 'ace';
@@ -124,6 +125,7 @@ export interface Snapshot {
   powers: [PowerId, PowerId];
   meters: [number, number];
   characters: [CharacterId, CharacterId];
+  helmets: [HelmetChoice, HelmetChoice];
   court: CourtId;
 }
 
@@ -162,6 +164,7 @@ export interface RemoteState {
   powersOn: boolean;
   powers: [PowerId, PowerId];
   characters: [CharacterId, CharacterId];
+  helmets: [HelmetChoice, HelmetChoice];
   court: CourtId;
   floating: number;
   floatSide: Side;
@@ -308,6 +311,7 @@ export class GameEngine {
   powers: [PowerId, PowerId] = ['fire', 'freeze'];
   // Appearance only: neither changes the physics.
   characters: [CharacterId, CharacterId] = ['milo', 'bolt'];
+  helmets: [HelmetChoice, HelmetChoice] = ['none', 'none'];
   court: CourtId = 'courtyard';
   floating = 0;
   floatSide: Side = 0;
@@ -380,7 +384,7 @@ export class GameEngine {
       practice: this.practice?.lesson ?? null, practiceDone: (this.practice?.done ?? 0) > 0,
       powersOn: this.powersActive, powers: [this.powerOf(0), this.powerOf(1)],
       meters: [Math.round(this.players[0].meter), Math.round(this.players[1].meter)],
-      characters: [...this.characters], court: this.court,
+      characters: [...this.characters], helmets: [...this.helmets], court: this.court,
     };
   }
 
@@ -441,10 +445,14 @@ export class GameEngine {
     const rival = others[Math.floor(Math.random() * others.length)];
     this.characters[1] = rival;
     this.powers[1] = CHARACTERS[rival].power;
+    // Most rivals turn up in a helmet, but never the one you are wearing.
+    const spare = HELMET_IDS.filter((id) => id !== this.helmets[0]);
+    this.helmets[1] = Math.random() < 0.65 ? spare[Math.floor(Math.random() * spare.length)] : 'none';
   }
 
-  setLook(look: { characters?: [CharacterId, CharacterId]; court?: CourtId }) {
+  setLook(look: { characters?: [CharacterId, CharacterId]; helmets?: [HelmetChoice, HelmetChoice]; court?: CourtId }) {
     if (look.characters) this.characters = [...look.characters];
+    if (look.helmets) this.helmets = [...look.helmets];
     if (look.court) this.court = look.court;
     this.emit();
   }
@@ -1098,6 +1106,7 @@ export class GameEngine {
     this.powersOn = state.powersOn;
     this.powers = [...state.powers];
     this.characters = [...state.characters];
+    this.helmets = [...state.helmets];
     this.court = state.court;
     this.floating = state.floating;
     this.floatSide = state.floatSide;
