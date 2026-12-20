@@ -667,3 +667,60 @@ kbd { display: inline-flex; align-items: center; justify-content: center; min-wi
   .network-control-label { font-size: 6px; letter-spacing: .8px; }
   .network-control-label svg { display: none; }
 }
+
+/* Phase 1: moves, match point and tutorial */
+.tutorial-link { margin-top: 13px; }
+.help-modal .tutorial-link { margin: 12px 0 2px; }
+.tutorial-link:disabled { display: none; }
+.start-actions { display: flex; align-items: center; justify-content: center; gap: 10px; flex-wrap: wrap; }
+.tutorial-start { min-height: 46px; padding: 0 18px; border-radius: 7px; border: 1px solid #c9d1b4; background: #fbfaf1; color: #304d3d; font-size: 13px; font-weight: 500; }
+.tutorial-start:hover { background: #fff; border-color: #9fb083; }
+.guide-tip p .tip-keys { color: inherit; font-size: inherit; }
+.tip-touch { display: none; font-weight: 600; }
+@media (min-width: 901px) {
+  .arena .court-name { left: calc(4.75% + 20px); }
+  .arena .court-actions { right: calc(4.75% + 18px); }
+}
+@media (max-width: 700px), (pointer: coarse) {
+  .guide-tip p .tip-keys { display: none; }
+  .tip-touch { display: inline; }
+}
+.tutorial-card { position: absolute; z-index: 5; right: 14%; top: 16px; width: 310px; text-align: center; padding: 12px 18px 10px; background: #fbfaf1ee; border: 1px solid #dbe0ca; border-radius: 12px; }
+.tutorial-card strong { display: inline-flex; align-items: center; gap: 6px; font-family: 'Outfit', sans-serif; font-size: 19px; font-weight: 600; }
+.tutorial-card p { font-size: 13px; line-height: 1.45; color: #56684c; margin-top: 3px; }
+.tutorial-card.is-done strong { color: #4d7d45; }
+.tutorial-keys { display: inline-block; margin-top: 7px; padding: 3px 11px; border-radius: 20px; background: #e2eabf; font-size: 12px; font-weight: 600; }
+.tutorial-card .text-button { display: block; margin: 7px auto 0; font-size: 11px; }
+.tutorial-progress { display: flex; justify-content: center; gap: 5px; margin-bottom: 8px; }
+.tutorial-progress i { width: 24px; height: 4px; border-radius: 3px; background: #dde1cd; }
+.tutorial-progress i.current { background: #e0b45c; }
+.tutorial-progress i.filled { background: #5d8a55; }
+.match-point-tag { position: absolute; z-index: 5; left: 50%; top: 84px; transform: translateX(-50%); padding: 4px 13px; border-radius: 20px; background: #41684a; color: #f4f5dc; font-size: 10px; font-weight: 600; letter-spacing: 1.6px; white-space: nowrap; }
+.match-point-tag.is-coral { background: #b5663f; }
+.guide-tip kbd { display: inline-flex; min-width: 18px; height: 18px; vertical-align: middle; }
+.action-button { flex-direction: column; gap: 1px; background: #f7dfae; border-color: #e0bd78; box-shadow: 0 3px 0 #e0bd78; color: #7a4f16; }
+.action-button span { font-size: 10px; font-weight: 600; line-height: 1; }
+.action-button:active:not(:disabled) { transform: translateY(3px); box-shadow: none; background: #d98f3d; color: #fff8e6; }
+.touch-controls .action-button { min-width: 60px; }
+.local-touch-controls .action-button { min-width: 0; }
+@media (max-width: 700px) {
+  .match-point-tag { top: 78px; }
+  .tutorial-card { top: 10px; width: calc(100% - 108px); left: 10px; right: auto; padding: 9px 11px 7px; }
+  .tutorial-card strong { font-size: 16px; }
+  .tutorial-card p { font-size: 12px; }
+  .tutorial-card .text-button { margin-top: 5px; }
+  .start-actions { gap: 8px; }
+  .tutorial-start { min-height: 38px; }
+  .local-touch-controls .player-touch-buttons { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .network-touch-controls .touch-button { width: 48px; }
+  .network-touch-controls .action-button { min-width: 54px; }
+  .network-control-label { display: none; }
+  .network-control-buttons { flex: 1; justify-content: space-between; }
+}
+@media (max-width: 370px) {
+  .touch-controls .action-button { min-width: 50px; }
+  .tutorial-card { width: calc(100% - 100px); }
+}
+.start-content .keyboard-hint { display: inline-block; padding: 4px 12px; border-radius: 20px; background: #fbfaf1e0; }
+@media (max-width: 700px) { .start-content .start-eyebrow { display: none; } }
+@media (pointer: coarse) { .start-content .keyboard-hint { display: none; } }

@@ -20,7 +20,9 @@ function DifficultyBars({ level }: { level: number }) {
 
 export default function App() {
   const [initialSettings] = useState(readSettings);
-  const [engine] = useState(() => new GameEngine(window.innerWidth < 700 ? COURT_WIDTHS.compact : COURT_WIDTHS.full, initialSettings.difficulty, initialSettings.mode));
+  const [engine] = useState(() => new GameEngine(window.innerWidth < 700 ? COURT_WIDTHS.compact : COURT_WIDTHS.full, initialSettings.difficulty,
+    // An online match cannot survive a reload, so never restore into one.
+    initialSettings.mode === 'online' ? 'ai' : initialSettings.mode));
   const [audio] = useState(() => new GameAudio());
   const [snapshot, setSnapshot] = useState<Snapshot>(engine.snapshot);
   const [sound, setSound] = useState(initialSettings.sound);
@@ -75,7 +77,12 @@ export default function App() {
       saveResult(result);
       if (result.mode === 'online' && network.info.role === 'host') network.sendFinish(result);
     };
+    engine.onPracticeDone = (completed) => {
+      if (completed) showNotice('You know the moves. Time for a real match.');
+      setDialog('mode');
+    };
     return () => {
+      engine.onPracticeDone = undefined;
       engine.onChange = undefined;
       engine.onSound = undefined;
       engine.onFinish = undefined;
@@ -140,6 +147,10 @@ export default function App() {
   }, [engine, network]);
 
   const requestMatch = useCallback(() => {
+    if (engine.phase === 'ready' || (engine.mode === 'online' && network.info.status !== 'connected')) {
+      openDialog('mode');
+      return;
+    }
     if (engine.mode === 'online') {
       if (network.info.role === 'guest') {
         network.requestRematch();
@@ -150,8 +161,7 @@ export default function App() {
       }
       return;
     }
-    if (engine.phase === 'ready') openDialog('mode');
-    else startMatch();
+    startMatch();
   }, [engine, network, openDialog, showNotice, startMatch, startOnlineMatch]);
 
   const chooseMode = (mode: MatchMode) => {
@@ -161,6 +171,15 @@ export default function App() {
     setDialog(null);
     engine.replication = false;
     engine.start(mode);
+  };
+
+  const startTutorial = () => {
+    audio.unlock();
+    if (network.info.status !== 'idle') network.leave();
+    resumeAfterDialog.current = false;
+    setDialog(null);
+    engine.replication = false;
+    engine.startPractice();
   };
 
   const openOnlineLobby = () => {
@@ -201,6 +220,9 @@ export default function App() {
     if (network.info.role === 'guest') network.sendInput(controls);
   }, [network]);
 
+  const handleOnlineAction = useCallback(() => network.sendAction(), [network]);
+  const skipTutorial = useCallback(() => engine.endPractice(), [engine]);
+
   const handleHostFrame = useCallback((hostEngine: GameEngine) => {
     if (hostEngine.mode === 'online' && network.info.role === 'host') network.pushHostState(hostEngine);
   }, [network]);
@@ -218,6 +240,9 @@ export default function App() {
             engine.secondControls = { ...event.controls };
           }
           break;
+        case 'action':
+          if (engine.mode === 'online') engine.queueAction(1);
+          break;
         case 'start':
           if (network.info.role === 'guest') {
             setDialog(null);
@@ -229,7 +254,7 @@ export default function App() {
           break;
         case 'effect':
           audio.play(event.sound);
-          if (event.x !== undefined && event.y !== undefined) engine.remoteImpact(event.x, event.y, event.sound === 'point' ? 1.6 : 0.7);
+          if (event.x !== undefined && event.y !== undefined) engine.impact(event.sound, event.x, event.y);
           if (event.sound === 'win') engine.remoteCelebrate();
           break;
         case 'pause':
@@ -296,18 +321,18 @@ export default function App() {
         {online ? <div className="online-match-note"><span className="control-label">ONLINE MATCH</span><span><Icon name="wifi" size={18} /> {onlineNames[0]} <b>vs</b> {onlineNames[1]} {networkInfo.latency !== null && <em>{networkInfo.latency}ms</em>}</span></div> : local ? <div className="local-match-note"><span className="control-label">LOCAL TWO-PLAYER</span><span><Icon name="keyboard" size={19} /> Same screen. Twice the fun.</span></div> : <div className="difficulty-control"><span className="control-label">PICK YOUR PACE</span><div className="difficulty-options" aria-label="AI difficulty">{difficulties.map((difficulty, index) => <button key={difficulty.id} className={snapshot.difficulty === difficulty.id ? 'selected' : ''} aria-pressed={snapshot.difficulty === difficulty.id} onClick={() => chooseDifficulty(difficulty.id)} title={difficulty.description}><DifficultyBars level={index + 1} />{difficulty.name}</button>)}</div></div>}
       </section>
 
-      <GameCourt engine={engine} snapshot={snapshot} blocked={dialog !== null} onStart={requestMatch} onInteract={interact} onLeaderboard={() => openDialog('leaderboard')} onChooseMode={() => openDialog('mode')} onNotice={showNotice} onlineRole={onlineRole ?? undefined} onlineNames={onlineNames} onlineLatency={networkInfo.latency} onOnlineInput={handleOnlineInput} onHostFrame={handleHostFrame} onOnlinePause={handleOnlinePause} />
+      <GameCourt engine={engine} snapshot={snapshot} blocked={dialog !== null} onStart={requestMatch} onInteract={interact} onLeaderboard={() => openDialog('leaderboard')} onChooseMode={() => openDialog('mode')} onNotice={showNotice} onlineRole={onlineRole ?? undefined} onlineNames={onlineNames} onlineLatency={networkInfo.latency} onOnlineInput={handleOnlineInput} onHostFrame={handleHostFrame} onOnlinePause={handleOnlinePause} onOnlineAction={handleOnlineAction} onTutorial={startTutorial} onSkipTutorial={skipTutorial} />
 
       <section className={`quick-guide ${local ? 'local-guide' : ''} ${online ? 'online-guide' : ''}`} aria-label="Quick game instructions">
         <div className="guide-intro"><Icon name={online ? 'wifi' : 'keyboard'} size={23} /><span>{online ? 'Same court. Different homes.' : 'Simple controls.'}<br /><strong>{online ? 'Played live over the internet.' : 'Endless one-more-rounds.'}</strong></span></div>
         {local ? <>
-          <div className="guide-item"><div className="key-group"><kbd>A</kbd><kbd>D</kbd><span className="key-or">+</span><kbd>W</kbd></div><span><strong>Player 1</strong>: A/D move, W or Space jump</span></div>
-          <div className="guide-item player-two-guide"><div className="key-group"><kbd><Icon name="left" size={13} /></kbd><kbd><Icon name="right" size={13} /></kbd><span className="key-or">+</span><kbd><Icon name="up" size={13} /></kbd></div><span><strong>Player 2</strong>: Left/Right move, Up jump</span></div>
+          <div className="guide-item"><div className="key-group"><kbd>A</kbd><kbd>D</kbd><span className="key-or">+</span><kbd>W</kbd><kbd>S</kbd></div><span><strong>Player 1</strong>: A/D move, W or Space jump, S smash</span></div>
+          <div className="guide-item player-two-guide"><div className="key-group"><kbd><Icon name="left" size={13} /></kbd><kbd><Icon name="right" size={13} /></kbd><span className="key-or">+</span><kbd><Icon name="up" size={13} /></kbd><kbd><Icon name="down" size={13} /></kbd></div><span><strong>Player 2</strong>: Left/Right move, Up jump, Down smash</span></div>
         </> : <>
           <div className="guide-item"><div className="key-group"><kbd>A</kbd><kbd>D</kbd><span className="key-or">or</span><kbd><Icon name="left" size={13} /></kbd><kbd><Icon name="right" size={13} /></kbd></div><span>Move left &amp; right</span></div>
           <div className="guide-item"><div className="key-group"><kbd className="space-key">space</kbd><span className="key-or">or</span><kbd><Icon name="up" size={13} /></kbd></div><span>Jump &amp; head the ball</span></div>
         </>}
-        <div className="guide-tip"><Icon name="head" size={25} /><p>No hands. Just good timing.<br /><span>Meet the ball with your head to send it flying.</span></p></div>
+        <div className="guide-tip"><Icon name="head" size={25} /><p><span className="tip-keys"><kbd>S</kbd> or <kbd><Icon name="down" size={11} /></kbd></span><b className="tip-touch">Smash button:</b> Smash in the air. Dash on the run.<br /><span>Standing still, it sets the ball up for your own smash.</span></p></div>
       </section>
 
       <footer className="site-footer"><p>A tiny game for a better break.</p><span><Icon name="spark" size={13} /> GOOD SPORT. GOOD HEADSPACE.</span><button onClick={() => openDialog('help')}>Fair play, by design <Icon name="arrow" size={13} /></button></footer>
@@ -323,8 +348,8 @@ export default function App() {
         <button className="mode-option online-option" onClick={openOnlineLobby} aria-label="Play online" disabled={online && networkInfo.status === 'connected'}><span className="mode-option-avatar online-mode-avatar"><Icon name="wifi" size={26} /><i>NEW</i></span><span className="mode-option-copy"><strong>{online && networkInfo.status === 'connected' ? 'Online match live' : 'Play online'}</strong><small>Another device, anywhere. Share a private friend code.</small></span><Icon name={online && networkInfo.status === 'connected' ? 'check' : 'arrow'} size={20} /></button>
       </div>
       <div className="mode-controls-guide" aria-label="Two-player keyboard controls">
-        <div><span>PLAYER 1 / GREEN</span><p><kbd>A</kbd><kbd>D</kbd><small>move</small></p><p><kbd>W</kbd><small>or</small><kbd className="space-key">space</kbd><small>jump</small></p></div>
-        <div><span>PLAYER 2 / CORAL</span><p><kbd><Icon name="left" size={13} /></kbd><kbd><Icon name="right" size={13} /></kbd><small>move</small></p><p><kbd><Icon name="up" size={13} /></kbd><small>jump</small></p></div>
+        <div><span>PLAYER 1 / GREEN</span><p><kbd>A</kbd><kbd>D</kbd><small>move</small></p><p><kbd>W</kbd><small>or</small><kbd className="space-key">space</kbd><small>jump</small></p><p><kbd>S</kbd><small>smash / dash / set</small></p></div>
+        <div><span>PLAYER 2 / CORAL</span><p><kbd><Icon name="left" size={13} /></kbd><kbd><Icon name="right" size={13} /></kbd><small>move</small></p><p><kbd><Icon name="up" size={13} /></kbd><small>jump</small></p><p><kbd><Icon name="down" size={13} /></kbd><small>smash / dash / set</small></p></div>
       </div>
       <p className="mode-touch-note">On a touch screen? You each get your own controls. Landscape gives you a little more elbow room. Online play works on phones and computers through an encrypted peer-to-peer link.</p>
     </Modal>}
@@ -344,13 +369,15 @@ export default function App() {
     {dialog === 'help' && <Modal titleId="help-title" onClose={closeDialog} className="help-modal">
       <span className="modal-eyebrow">THE SHORT VERSION</span>
       <h2 id="help-title">Use your <em>head.</em></h2>
+      <button className="text-button tutorial-link" onClick={startTutorial} disabled={online && networkInfo.status === 'connected'}>Play the 30-second tutorial <Icon name="arrow" size={14} /></button>
       <p className="modal-intro">{online ? 'Two friends, two devices, one shared physics court. The host keeps the ball honest; your controls travel over an encrypted peer-to-peer link.' : local ? 'Two humans and a ball that really wants to hit the ground. Keep it off your side and let the best head win.' : 'You, a bot, and a ball that really wants to hit the ground. Don\'t let it happen on your side.'}</p>
       <div className="help-controls">
         <div><span className="help-step">01</span><div><h3>Find your feet.</h3><p>{online ? 'The host plays the green side on the left; the guest plays coral on the right. Move with A/D or the arrow keys.' : local ? 'Player 1 is green, on the left: move with A/D. Player 2 is coral, on the right: move with Left/Right.' : 'Move under the ball. You\'re the green player on the left.'}</p></div><div className="key-group"><kbd>A</kbd><kbd>D</kbd><span> / </span><kbd><Icon name="left" size={13} /></kbd><kbd><Icon name="right" size={13} /></kbd></div></div>
         <div><span className="help-step">02</span><div><h3>Make some airtime.</h3><p>{local ? 'Player 1 jumps with W or Space; Player 2 jumps with Up. Your heads hit automatically. Jump for a punchier return.' : 'Your head hits automatically on contact. Jump for a punchier return; move into the ball to change its angle.'}</p></div><div className="key-group">{local ? <><kbd>W</kbd><span> / </span><kbd><Icon name="up" size={13} /></kbd></> : <><kbd className="space-key">space</kbd><span> / </span><kbd>W</kbd></>}</div></div>
-        <div><span className="help-step">03</span><div><h3>Own your half.</h3><p>Clear the wall and land the ball on your opponent&apos;s side to score. First to 11 wins, with a two-point lead.</p></div><Icon name="trophy" size={26} /></div>
+        <div><span className="help-step">03</span><div><h3>One button. Three moves.</h3><p>In the air it smashes; press just before contact for a perfect hit. On the run it dashes, to save a low ball. Standing still it sets the ball up high.</p></div><div className="key-group"><kbd>S</kbd><span> / </span><kbd><Icon name="down" size={13} /></kbd></div></div>
+        <div><span className="help-step">04</span><div><h3>Own your half.</h3><p>Land the ball on your opponent&apos;s side to score. You get three touches to send it back; a fourth gives them the point. First to 11 wins, with a two-point lead.</p></div><Icon name="trophy" size={26} /></div>
       </div>
-      <div className="help-smallprint"><p><strong>On your phone?</strong> {local ? 'Use your own color-coded controls below the court. Both players can move and jump at the same time. Rotate to landscape for more room.' : online ? 'Use the touch controls below the court. Pause is shared, so both players get a breather.' : 'Use the left/right and Jump buttons below the court. You can hold move and jump together.'}</p><p><strong>Need a minute?</strong> Press <kbd>P</kbd> or <kbd>esc</kbd> to pause. {online ? 'Online pauses are synced with your friend.' : 'Press R for an instant restart.'} Use Change mode to choose a different opponent.</p></div>
+      <div className="help-smallprint"><p><strong>On your phone?</strong> {local ? 'Use your own color-coded controls below the court. Both players can move and jump at the same time. Rotate to landscape for more room.' : online ? 'Use the touch controls below the court. Pause is shared, so both players get a breather.' : 'Use the left/right and Jump buttons below the court. You can hold move and jump together.'} The Smash button also dashes and sets.</p><p><strong>Need a minute?</strong> Press <kbd>P</kbd> or <kbd>esc</kbd> to pause. {online ? 'Online pauses are synced with your friend.' : 'Press R for an instant restart.'} Use Change mode to choose a different opponent.</p></div>
       <div className="fair-play-note"><Icon name="check" size={18} /><p><strong>Same court. Same rules.</strong> {online ? 'The host runs one authoritative physics simulation. The guest sends only controls, so neither side can invent a score. The host can start a rematch when either player asks.' : local ? 'No bot. No advantages. Both players have exactly the same speed, jump, and heading power.' : 'The bot has your speed, jump, and heading power. Higher difficulty makes it think faster, not bend physics.'}</p></div>
       <button className="primary-button modal-cta" onClick={playFromDialog}>{snapshot.phase === 'ready' || snapshot.phase === 'over' ? 'Got it. Let\'s play.' : 'Back to the court'}<Icon name="arrow" size={19} /></button>
     </Modal>}

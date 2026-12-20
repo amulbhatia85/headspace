@@ -182,6 +182,124 @@ function drawLandscape(ctx: CanvasRenderingContext2D, width: number) {
   ctx.fill();
 }
 
+// Spectators lean on a low board behind the court and bounce on big moments.
+const FANS = ['#8fa47c', '#c9a27d', '#a9b98f', '#d3b48d', '#7f977a', '#c48f73'];
+function drawCrowd(ctx: CanvasRenderingContext2D, width: number, time: number, energy: number, reducedMotion: boolean) {
+  for (let i = 0, x = 20; x < width - 10; i++, x += 25 + ((i * 7) % 5) * 3) {
+    const hop = reducedMotion ? 0 : Math.abs(Math.sin(time * (9 + (i % 4)) + i * 1.7)) * energy * 11 + Math.sin(time * 1.5 + i) * 0.8;
+    const y = 369 - hop - (i % 3) * 2;
+    const shirt = FANS[(i * 5 + 2) % FANS.length];
+    if (energy > 0.45 && i % 2 === 0) {
+      ctx.strokeStyle = shirt;
+      ctx.lineWidth = 3;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(x - 6, y + 9);
+      ctx.lineTo(x - 10, y - 8);
+      ctx.moveTo(x + 6, y + 9);
+      ctx.lineTo(x + 10, y - 8);
+      ctx.stroke();
+    }
+    rounded(ctx, x - 8, y + 6, 16, 24, 6, shirt);
+    ellipse(ctx, x, y, 6.5, 6.5, i % 2 ? '#efd0ad' : '#dcb48f');
+    ctx.fillStyle = FANS[(i * 3) % FANS.length];
+    ctx.beginPath();
+    ctx.arc(x, y - 1, 6.7, Math.PI, TAU);
+    ctx.fill();
+  }
+  ctx.fillStyle = '#4f6f55';
+  ctx.fillRect(0, 378, width, 11);
+  ctx.fillStyle = '#dbe6ad';
+  ctx.fillRect(0, 378, width, 1.8);
+}
+
+// Glass side walls, where the ball really bounces. Out of bounds is shaded.
+function drawSideWalls(ctx: CanvasRenderingContext2D, width: number, margin: number) {
+  const base = PHYSICS.floor + 6;
+  for (const left of [true, false]) {
+    const face = left ? PHYSICS.sideWall : width - PHYSICS.sideWall;
+    const direction = left ? -1 : 1;
+    const outer = face + direction * 7;
+    if (margin > 8) {
+      ctx.fillStyle = '#3c584526';
+      ctx.fillRect(left ? -margin - 2 : outer, -600, margin + 2 - 2, 1300);
+    }
+    ctx.fillStyle = '#e9f3e6a6';
+    ctx.fillRect(Math.min(face, outer), -600, 7, 600 + base);
+    ctx.strokeStyle = '#7f9c83';
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.moveTo(face, -600);
+    ctx.lineTo(face, base);
+    ctx.stroke();
+    ctx.fillStyle = '#55765c';
+    for (const y of [60, 190, 320]) ctx.fillRect(Math.min(face, outer) - 1, y, 9, 5);
+    rounded(ctx, Math.min(face, outer) - 3, base - 5, 13, 9, 2, '#486347');
+  }
+}
+
+function drawEffects(ctx: CanvasRenderingContext2D, engine: GameEngine, reducedMotion: boolean) {
+  if (!reducedMotion) for (const ring of engine.rings) {
+    const progress = 1 - ring.life / ring.maxLife;
+    ctx.globalAlpha = 1 - progress;
+    ctx.strokeStyle = ring.color;
+    ctx.lineWidth = 5 * (1 - progress) + 1;
+    ctx.beginPath();
+    ctx.arc(ring.x, ring.y, 12 + ring.size * (1 - (1 - progress) ** 3), 0, TAU);
+    ctx.stroke();
+  }
+  ctx.textAlign = 'center';
+  ctx.lineJoin = 'round';
+  for (const popup of engine.popups) {
+    const pop = reducedMotion ? 1 : 1 + Math.max(0, popup.life - 0.78) * 4;
+    ctx.save();
+    ctx.globalAlpha = Math.min(1, popup.life * 3);
+    ctx.translate(popup.x, popup.y);
+    ctx.scale(pop, pop);
+    ctx.font = `600 ${popup.big ? 25 : 15}px "Outfit", sans-serif`;
+    ctx.lineWidth = popup.big ? 6 : 4;
+    ctx.strokeStyle = '#fbf8e8';
+    ctx.strokeText(popup.text, 0, 0);
+    ctx.fillStyle = popup.color;
+    ctx.fillText(popup.text, 0, 0);
+    ctx.restore();
+  }
+  ctx.globalAlpha = 1;
+}
+
+// The marker and pointer used by the tutorial.
+function drawLesson(ctx: CanvasRenderingContext2D, engine: GameEngine, reducedMotion: boolean) {
+  const practice = engine.practice;
+  if (!practice || practice.done > 0) return;
+  const pulse = reducedMotion ? 0.5 : 0.5 + Math.sin(engine.visualTime * 5) * 0.5;
+  ctx.strokeStyle = '#fff6d6';
+  ctx.lineWidth = 3;
+  ctx.setLineDash([7, 6]);
+  ctx.beginPath();
+  ctx.ellipse(practice.spawnX, PHYSICS.floor + 3, 34 + pulse * 5, 8 + pulse, 0, 0, TAU);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(practice.spawnX, engine.ball.y + 24);
+  ctx.lineTo(practice.spawnX, PHYSICS.floor - 12);
+  ctx.globalAlpha = 0.45;
+  ctx.stroke();
+  ctx.globalAlpha = 1;
+  ctx.setLineDash([]);
+}
+
+// Touches used this turn, drawn above the player so eyes stay on the rally.
+function drawTouches(ctx: CanvasRenderingContext2D, engine: GameEngine) {
+  if (engine.touchSide === null || engine.touches === 0 || engine.phase !== 'playing') return;
+  const player = engine.players[engine.touchSide];
+  const last = engine.touches >= PHYSICS.maxTouches;
+  for (let i = 0; i < PHYSICS.maxTouches; i++) {
+    const x = player.x + (i - 1) * 13;
+    const used = i < engine.touches;
+    ellipse(ctx, x, player.y - 46, 5.2, 5.2, '#fbf8e8');
+    ellipse(ctx, x, player.y - 46, 3.6, 3.6, used ? (last ? '#c4502f' : '#55765c') : '#cfd6bd');
+  }
+}
+
 function drawWall(ctx: CanvasRenderingContext2D, width: number) {
   const x = width / 2;
   const top = PHYSICS.wallTop;
@@ -209,7 +327,7 @@ function drawWall(ctx: CanvasRenderingContext2D, width: number) {
   rounded(ctx, x - 13, PHYSICS.floor - 3, 26, 6, 2, '#486347');
 }
 
-function drawPlayer(ctx: CanvasRenderingContext2D, player: Player, time: number, idle: boolean, reducedMotion: boolean, local: boolean, online = false, onlineSide: 0 | 1 = 0, onlineNames: [string, string] = ['Player 1', 'Player 2']) {
+function drawPlayer(ctx: CanvasRenderingContext2D, player: Player, ball: { x: number; y: number }, time: number, idle: boolean, reducedMotion: boolean, local: boolean, online = false, onlineSide: 0 | 1 = 0, onlineNames: [string, string] = ['Player 1', 'Player 2']) {
   const isHuman = player.side === 0;
   const main = isHuman ? '#527c59' : '#da8965';
   const dark = isHuman ? '#31533d' : '#a46549';
@@ -217,25 +335,50 @@ function drawPlayer(ctx: CanvasRenderingContext2D, player: Player, time: number,
   const jumpHeight = PHYSICS.standingY - player.y;
   ellipse(ctx, player.x + 4, PHYSICS.floor + 3, 30 - jumpHeight * 0.09, 6, '#6f5e4130');
 
+  if (player.dash > 0 && !reducedMotion) {
+    for (let i = 3; i >= 1; i--) {
+      ctx.globalAlpha = 0.16 - i * 0.035;
+      ellipse(ctx, player.x - player.dashDirection * i * 22, player.y, 29, 29, main);
+      ellipse(ctx, player.x - player.dashDirection * i * 22, player.y + 28, 18, 16, main);
+    }
+    ctx.globalAlpha = 1;
+  }
+  if (player.dashCooldown > 0) {
+    rounded(ctx, player.x - 18, PHYSICS.floor + 14, 36, 4, 2, '#8a6a4a40');
+    rounded(ctx, player.x - 18, PHYSICS.floor + 14, 36 * (1 - player.dashCooldown / PHYSICS.dashCooldown), 4, 2, dark);
+  }
+
   ctx.save();
   const breathing = idle && !reducedMotion ? Math.sin(time * 2.2 + player.side * 2) * 1.4 : 0;
   ctx.translate(player.x, player.y + breathing);
-  const lean = player.vx * 0.0002;
+  const lean = player.dash > 0 ? player.dashDirection * 0.38 : player.vx * 0.0002;
   ctx.rotate(lean);
   const gait = player.grounded && Math.abs(player.vx) > 30 ? Math.sin(time * 19) * 4 : 0;
 
+  if (player.smash > 0 || player.set > 0) {
+    ctx.strokeStyle = player.smash > 0 ? '#f0b45c' : '#f7edcb';
+    ctx.lineWidth = 4;
+    ctx.globalAlpha = 0.8;
+    ctx.beginPath();
+    ctx.arc(0, 0, 35, Math.PI * 1.12, Math.PI * 1.88);
+    ctx.stroke();
+    ctx.globalAlpha = 1;
+  }
+
+  // Arms lift in the air and for a set.
+  const reach = player.set > 0 ? 24 : player.grounded ? 0 : 14;
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
   ctx.strokeStyle = dark;
   ctx.lineWidth = 7;
   ctx.beginPath();
   ctx.moveTo(-13, 24);
-  ctx.lineTo(-24, 34 - gait);
+  ctx.lineTo(-24 - reach * 0.45, 34 - gait - reach);
   ctx.moveTo(13, 24);
-  ctx.lineTo(24, 32 + gait);
+  ctx.lineTo(24 + reach * 0.45, 32 + gait - reach);
   ctx.stroke();
-  ellipse(ctx, -25, 34 - gait, 4.5, 4.5, skin);
-  ellipse(ctx, 25, 32 + gait, 4.5, 4.5, skin);
+  ellipse(ctx, -25 - reach * 0.45, 34 - gait - reach, 4.5, 4.5, skin);
+  ellipse(ctx, 25 + reach * 0.45, 32 + gait - reach, 4.5, 4.5, skin);
   ctx.strokeStyle = dark;
   ctx.lineWidth = 8;
   ctx.beginPath();
@@ -289,21 +432,31 @@ function drawPlayer(ctx: CanvasRenderingContext2D, player: Player, time: number,
     rounded(ctx, -11, 3, 6, 2, 1, dark);
     rounded(ctx, 5, 3, 6, 2, 1, dark);
   } else {
-    ellipse(ctx, -8, 3, 2.5, 3.1, dark);
-    ellipse(ctx, 8, 3, 2.5, 3.1, dark);
-    ellipse(ctx, -7.3, 2.1, 0.8, 0.8, '#fff6de');
-    ellipse(ctx, 8.7, 2.1, 0.8, 0.8, '#fff6de');
+    // Eyes follow the ball.
+    const gaze = Math.atan2(ball.y - player.y, ball.x - player.x);
+    const lookX = Math.cos(gaze) * 2.2;
+    const lookY = Math.sin(gaze) * 1.6;
+    ellipse(ctx, -8, 3, 4.6, 5, '#fffaf0');
+    ellipse(ctx, 8, 3, 4.6, 5, '#fffaf0');
+    ellipse(ctx, -8 + lookX, 3 + lookY, 2.5, 3, dark);
+    ellipse(ctx, 8 + lookX, 3 + lookY, 2.5, 3, dark);
+    ellipse(ctx, -7.4 + lookX, 2 + lookY, 0.8, 0.8, '#fff6de');
+    ellipse(ctx, 8.6 + lookX, 2 + lookY, 0.8, 0.8, '#fff6de');
   }
   ctx.strokeStyle = dark;
   ctx.lineWidth = 1.7;
   ctx.beginPath();
-  ctx.moveTo(-11, -4);
-  ctx.lineTo(-5, -3);
-  ctx.moveTo(5, -3);
-  ctx.lineTo(11, -4);
-  ctx.moveTo(-5, 14);
-  ctx.quadraticCurveTo(1, 19, 7, 13);
+  const focus = player.smash > 0 || player.dash > 0 ? 2 : 0;
+  ctx.moveTo(-12, -5 - focus);
+  ctx.lineTo(-5, -4 + focus);
+  ctx.moveTo(5, -4 + focus);
+  ctx.lineTo(12, -5 - focus);
+  if (player.grounded && player.dash <= 0) {
+    ctx.moveTo(-5, 14);
+    ctx.quadraticCurveTo(1, 19, 7, 13);
+  }
   ctx.stroke();
+  if (!player.grounded || player.dash > 0) ellipse(ctx, 0, 15, 4.6, 3.8, dark);
   ellipse(ctx, -14, 12, 3.5, 1.8, isHuman ? '#bfc791' : '#e7a27d');
   ellipse(ctx, 14, 12, 3.5, 1.8, isHuman ? '#bfc791' : '#e7a27d');
   ctx.restore();
@@ -325,11 +478,12 @@ function drawBall(ctx: CanvasRenderingContext2D, engine: GameEngine, reducedMoti
   const height = Math.max(0, PHYSICS.floor - y);
   ellipse(ctx, x + 4, PHYSICS.floor + 1, Math.max(6, 18 - height * 0.025), 3.5, '#6f5e4120');
   if (!idle && engine.phase !== 'point') {
+    const fast = Math.hypot(ball.vx, ball.vy) > 660;
     for (let i = engine.trail.length - 1; i >= 1; i--) {
       const position = engine.trail[i];
-      const opacity = (1 - i / engine.trail.length) * 0.13;
+      const opacity = (1 - i / engine.trail.length) * (fast ? 0.42 : 0.13);
       ctx.globalAlpha = opacity;
-      ellipse(ctx, position.x, position.y, r * (1 - i * 0.055), r * (1 - i * 0.055), '#e8d9a3');
+      ellipse(ctx, position.x, position.y, r * (1 - i * 0.055), r * (1 - i * 0.055), fast ? '#efa650' : '#e8d9a3');
     }
     ctx.globalAlpha = 1;
   }
@@ -412,17 +566,31 @@ export function renderGame(ctx: CanvasRenderingContext2D, engine: GameEngine, wi
   ctx.save();
   ctx.translate(-offsetX / scale, 0);
   drawSkyMotion(ctx, width / scale, engine.visualTime, reducedMotion);
+  drawCrowd(ctx, width / scale, engine.visualTime, engine.crowd, reducedMotion);
   ctx.restore();
+  drawSideWalls(ctx, engine.width, offsetX / scale);
   drawWall(ctx, engine.width);
+  drawLesson(ctx, engine, reducedMotion);
   const idle = engine.phase === 'ready' || engine.phase === 'over';
-  for (const player of engine.players) drawPlayer(ctx, player, engine.visualTime, idle, reducedMotion, engine.mode === 'local', engine.mode === 'online', engine.onlineSide, engine.playerNames);
+  for (const player of engine.players) drawPlayer(ctx, player, engine.ball, engine.visualTime, idle, reducedMotion, engine.mode === 'local', engine.mode === 'online', engine.onlineSide, engine.playerNames);
   drawBall(ctx, engine, reducedMotion);
+  drawTouches(ctx, engine);
 
   if (engine.phase === 'paused' || engine.phase === 'over') {
     ctx.fillStyle = '#f1f3e8e8';
     ctx.fillRect(-offsetX / scale, -offsetY / scale, width / scale, height / scale);
   }
 
+  // Darken the edges while match point hangs in the air.
+  if (engine.timeScale < 0.75 && !engine.practice) {
+    const shade = ctx.createRadialGradient(engine.ball.x, engine.ball.y, 90, engine.ball.x, engine.ball.y, 620);
+    shade.addColorStop(0, '#2b443300');
+    shade.addColorStop(1, '#2b443377');
+    ctx.fillStyle = shade;
+    ctx.fillRect(-offsetX / scale, -offsetY / scale, width / scale, height / scale);
+  }
+
+  if (engine.phase !== 'paused' && engine.phase !== 'over') drawEffects(ctx, engine, reducedMotion);
   for (const p of engine.particles) {
     if (reducedMotion && p.confetti) continue;
     ctx.save();

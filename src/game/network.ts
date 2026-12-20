@@ -28,6 +28,7 @@ export type NetworkEvent =
   | { type: 'state'; state: RemoteState }
   | { type: 'start' }
   | { type: 'input'; controls: Controls }
+  | { type: 'action' }
   | { type: 'effect'; sound: Sound; x?: number; y?: number }
   | { type: 'pause'; paused: boolean }
   | { type: 'rematch-request' }
@@ -41,7 +42,8 @@ interface SessionHandlers {
 }
 
 const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-const SOUNDS = new Set<Sound>(['head', 'wall', 'jump', 'point', 'win', 'lose', 'count']);
+const SOUNDS = new Set<Sound>(['head', 'wall', 'jump', 'point', 'win', 'lose', 'count',
+  'smash', 'perfect', 'set', 'dash', 'save', 'fault']);
 const PHASES = new Set<Phase>(['ready', 'countdown', 'playing', 'point', 'paused', 'over']);
 
 const emptyInfo = (): NetworkInfo => ({
@@ -120,6 +122,7 @@ function sanitizeState(value: unknown): RemoteState | null {
   if (!PHASES.has(state.phase as Phase) || !Array.isArray(state.score) || state.score.length !== 2) return null;
   if (!Array.isArray(state.players) || state.players.length !== 2 || !state.ball) return null;
   const finite = (number: unknown) => typeof number === 'number' && Number.isFinite(number);
+  const timer = (value: unknown) => clamp(finite(value) ? value as number : 0, 0, 1);
   const scores = state.score as unknown[];
   if (!scores.every((score) => finite(score) && Number(score) >= 0 && Number(score) <= 99)) return null;
   const ball = state.ball as Record<string, unknown>;
@@ -139,6 +142,9 @@ function sanitizeState(value: unknown): RemoteState | null {
     countdown: clamp(Math.round(state.countdown || 1), 1, 3),
     feedback: typeof state.feedback === 'string' ? state.feedback.slice(0, 40) : '',
     feedbackLife: clamp(state.feedbackLife || 0, 0, 2),
+    touches: clamp(Math.round(Number(state.touches) || 0), 0, 4),
+    touchSide: state.touchSide === 0 || state.touchSide === 1 ? state.touchSide : null,
+    fault: state.fault === true,
     ball: {
       x: clamp(ball.x as number, -50, 1300), y: clamp(ball.y as number, -200, 600),
       vx: clamp(ball.vx as number, -1200, 1200), vy: clamp(ball.vy as number, -1200, 1200),
@@ -146,14 +152,16 @@ function sanitizeState(value: unknown): RemoteState | null {
     },
     players: players.map((player) => ({
       x: clamp(player.x as number, 0, 1250), y: clamp(player.y as number, -100, 450),
-      vx: clamp(player.vx as number, -500, 500), vy: clamp(player.vy as number, -600, 600),
+      vx: clamp(player.vx as number, -800, 800), vy: clamp(player.vy as number, -600, 600),
       grounded: player.grounded as boolean, squash: clamp(player.squash as number, -1, 1),
+      smash: timer(player.smash), set: timer(player.set), dash: timer(player.dash), dashCooldown: timer(player.dashCooldown),
     })) as [RemoteState['players'][0], RemoteState['players'][1]],
   };
 }
 
 export function createRemoteState(engine: GameEngine): RemoteState {
   const round = (number: number) => Math.round(number * 10) / 10;
+  const timer = (number: number) => Math.round(number * 100) / 100;
   return {
     width: engine.width,
     phase: engine.phase,
@@ -167,6 +175,9 @@ export function createRemoteState(engine: GameEngine): RemoteState {
     countdown: engine.snapshot.countdown,
     feedback: engine.feedback,
     feedbackLife: round(engine.feedbackLife),
+    touches: engine.touches,
+    touchSide: engine.touchSide,
+    fault: engine.fault,
     ball: {
       x: round(engine.ball.x), y: round(engine.ball.y), vx: round(engine.ball.vx),
       vy: round(engine.ball.vy), angle: round(engine.ball.angle), spin: round(engine.ball.spin),
@@ -174,6 +185,7 @@ export function createRemoteState(engine: GameEngine): RemoteState {
     players: engine.players.map((player) => ({
       x: round(player.x), y: round(player.y), vx: round(player.vx),
       vy: round(player.vy), grounded: player.grounded, squash: round(player.squash),
+      smash: timer(player.smash), set: timer(player.set), dash: timer(player.dash), dashCooldown: timer(player.dashCooldown),
     })) as RemoteState['players'],
   };
 }
@@ -342,6 +354,9 @@ export class NetworkSession {
           this.handlers.onEvent({ type: 'input', controls: message.controls });
         }
         break;
+      case 'action':
+        if (this.info.role === 'host') this.handlers.onEvent({ type: 'action' });
+        break;
       case 'state': {
         if (this.info.role !== 'guest') return;
         const state = sanitizeState(message.state);
@@ -429,6 +444,10 @@ export class NetworkSession {
     this.lastInputAt = now;
     this.lastInput = { ...controls };
     this.send({ type: 'input', controls: { left: controls.left, right: controls.right, jump: controls.jump } });
+  }
+
+  sendAction() {
+    if (this.info.role === 'guest') this.send({ type: 'action' });
   }
 
   sendEffect(sound: Sound, x?: number, y?: number) {
