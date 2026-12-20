@@ -1,7 +1,8 @@
 import { GameEngine, PHYSICS, type Player } from './engine';
 import { CHARACTERS, drawBody, drawHead, POSES, RUN_FRAMES, type Face, type Mood } from './characters';
-import { COURTS, type CourtId, type CourtInfo } from './courts';
+import { COURTS, isCountry, type CourtId, type CourtInfo } from './courts';
 import { POWER_RULES, POWERS } from './powers';
+import { countryMotion, countryWeather, paintCountry } from './countries';
 import { drawBackdropMotion, drawWeather, paintCourt } from './scenery';
 
 const TAU = Math.PI * 2;
@@ -698,6 +699,7 @@ const backgrounds = new WeakMap<GameEngine, BackgroundCache>();
 
 function paintBackdrop(ctx: CanvasRenderingContext2D, court: CourtId, width: number) {
   if (court === 'courtyard') drawLandscape(ctx, width);
+  else if (isCountry(court)) paintCountry(ctx, court, width);
   else paintCourt(ctx, court, width);
 }
 
@@ -751,6 +753,7 @@ export function renderGame(ctx: CanvasRenderingContext2D, engine: GameEngine, wi
   ctx.save();
   ctx.translate(-offsetX / scale, 0);
   if (engine.court === 'courtyard') drawSkyMotion(ctx, width / scale, engine.visualTime, reducedMotion);
+  else if (isCountry(engine.court)) countryMotion(ctx, engine.court, motion);
   else drawBackdropMotion(ctx, engine.court, motion);
   drawCrowd(ctx, court, width / scale, engine.visualTime, engine.crowd, reducedMotion);
   ctx.restore();
@@ -776,7 +779,8 @@ export function renderGame(ctx: CanvasRenderingContext2D, engine: GameEngine, wi
   drawTouches(ctx, engine);
   ctx.save();
   ctx.translate(-offsetX / scale, 0);
-  drawWeather(ctx, engine.court, motion);
+  if (isCountry(engine.court)) countryWeather(ctx, engine.court, motion);
+  else drawWeather(ctx, engine.court, motion);
   ctx.restore();
 
   if (engine.phase === 'paused' || engine.phase === 'over') {

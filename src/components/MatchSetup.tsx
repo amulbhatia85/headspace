@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { characterAsset, CHARACTER_IDS, CHARACTERS, type CharacterId } from '../game/characters';
-import { COURT_IDS, COURTS, type CourtId } from '../game/courts';
+import { ARENA_IDS, COUNTRY_IDS, COURTS, type CourtId } from '../game/courts';
 import { HELMET_IDS, HELMETS, type HelmetChoice } from '../game/helmets';
 import { POWER_IDS, POWERS, type PowerId } from '../game/powers';
 import { Avatar, CourtThumb } from './Avatar';
@@ -75,7 +75,10 @@ export function MatchSetup({ characters, onCharacter, helmets, onHelmet, powersO
     </> : <p><strong>Classic: no meter and no powers.</strong><br />Just timing, smashes and saves.</p>)}
 
     {tab === 'court' && onCourt && <>
-      <div className="court-grid">{COURT_IDS.map((id) => <button key={id} aria-pressed={court === id} onClick={() => onCourt(id)}><CourtThumb id={id} /><span>{COURTS[id].name}</span></button>)}</div>
+      {([['Arenas', ARENA_IDS], ['World tour', COUNTRY_IDS]] as [string, readonly CourtId[]][]).map(([label, ids]) => <div key={label}>
+        <h4 className="court-group">{label}</h4>
+        <div className="court-grid">{ids.map((id) => <button key={id} aria-pressed={court === id} onClick={() => onCourt(id)}><CourtThumb id={id} /><span>{COURTS[id].name}</span></button>)}</div>
+      </div>)}
       <p aria-live="polite"><strong>{COURTS[court].text}</strong><br />Every court plays exactly the same.</p>
     </>}
   </section>;

@@ -880,3 +880,4 @@ kbd { display: inline-flex; align-items: center; justify-content: center; min-wi
   .setup-tabs button { font-size: 13px; padding: 0 2px; }
 }
 @media (prefers-reduced-motion: reduce) { .hero-figure { animation: none; } }
+.court-group { margin: 12px 0 -4px; font-size: 13px; font-weight: 600; color: #4c5f48; }

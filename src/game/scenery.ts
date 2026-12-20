@@ -4,22 +4,22 @@ const TAU = Math.PI * 2;
 const LAMPS = [0.1, 0.32, 0.68, 0.9];
 type Ctx = CanvasRenderingContext2D;
 // Repeatable pseudo-random values, so a court looks the same on every device.
-const noise = (n: number) => { const s = Math.sin(n * 127.1 + 11.7) * 43758.5453; return s - Math.floor(s); };
+export const noise = (n: number) => { const s = Math.sin(n * 127.1 + 11.7) * 43758.5453; return s - Math.floor(s); };
 
-function gradient(ctx: Ctx, from: number, to: number, stops: [number, string][]) {
+export function gradient(ctx: Ctx, from: number, to: number, stops: [number, string][]) {
   const fill = ctx.createLinearGradient(0, from, 0, to);
   for (const [at, color] of stops) fill.addColorStop(at, color);
   return fill;
 }
 
-function blob(ctx: Ctx, x: number, y: number, rx: number, ry: number, fill: string) {
+export function blob(ctx: Ctx, x: number, y: number, rx: number, ry: number, fill: string) {
   ctx.fillStyle = fill;
   ctx.beginPath();
   ctx.ellipse(x, y, rx, ry, 0, 0, TAU);
   ctx.fill();
 }
 
-function glow(ctx: Ctx, x: number, y: number, radius: number, color: string, alpha: string) {
+export function glow(ctx: Ctx, x: number, y: number, radius: number, color: string, alpha: string) {
   const light = ctx.createRadialGradient(x, y, 0, x, y, radius);
   light.addColorStop(0, color + alpha);
   light.addColorStop(1, `${color}00`);
@@ -27,7 +27,7 @@ function glow(ctx: Ctx, x: number, y: number, radius: number, color: string, alp
   ctx.fillRect(x - radius, y - radius, radius * 2, radius * 2);
 }
 
-function ridge(ctx: Ctx, width: number, base: number, height: number, step: number, seed: number, fill: string | CanvasGradient, snow = '') {
+export function ridge(ctx: Ctx, width: number, base: number, height: number, step: number, seed: number, fill: string | CanvasGradient, snow = '') {
   const peaks: [number, number][] = [];
   for (let x = -step, i = 0; x < width + step * 2; x += step * (0.7 + noise(seed + i) * 0.6), i++) {
     peaks.push([x, base - height * (i % 2 ? 0.55 + noise(seed * 3 + i) * 0.45 : 0.08 + noise(seed * 5 + i) * 0.25)]);
@@ -54,12 +54,13 @@ function ridge(ctx: Ctx, width: number, base: number, height: number, step: numb
   }
 }
 
-interface Floor { far: string; near: string; edge: string; line: string; glow?: string; fleck?: string }
-function drawFloor(ctx: Ctx, width: number, { far, near, edge, line, glow: shine, fleck }: Floor) {
+interface Floor { far: string; near: string; edge: string; line: string; glow?: string; fleck?: string; pattern?: () => void }
+export function drawFloor(ctx: Ctx, width: number, { far, near, edge, line, glow: shine, fleck, pattern }: Floor) {
   ctx.fillStyle = gradient(ctx, 386, 520, [[0, far], [0.38, near], [1, far]]);
   ctx.fillRect(0, 386, width, 180);
   ctx.fillStyle = edge;
   ctx.fillRect(0, 383, width, 4);
+  pattern?.();
   ctx.save();
   if (shine) { ctx.shadowColor = shine; ctx.shadowBlur = 12; }
   ctx.strokeStyle = line;
@@ -332,7 +333,7 @@ function paintStadium(ctx: Ctx, width: number) {
   for (let i = 0; i < 3; i++) glow(ctx, width * (0.22 + i * 0.28), 470, 190, '#ffffff', '2c');
 }
 
-export function paintCourt(ctx: Ctx, court: Exclude<CourtId, 'courtyard'>, width: number) {
+export function paintCourt(ctx: Ctx, court: 'beach' | 'neon' | 'snow' | 'stadium', width: number) {
   ({ beach: paintBeach, neon: paintNeon, snow: paintSnow, stadium: paintStadium })[court](ctx, width);
   // Soft vignette, so the light gathers on the court.
   const shade = ctx.createRadialGradient(width / 2, 330, width * 0.3, width / 2, 330, width * 0.72);
