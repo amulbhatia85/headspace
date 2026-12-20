@@ -373,14 +373,15 @@ interface BackgroundCache {
   width: number;
   height: number;
   dpr: number;
+  scale: number;
 }
 
 const backgrounds = new WeakMap<GameEngine, BackgroundCache>();
 
 function getBackground(engine: GameEngine, width: number, height: number, dpr: number, scale: number, offsetY: number) {
   const existing = backgrounds.get(engine);
-  if (existing && existing.width === width && existing.height === height && existing.dpr === dpr) return existing.canvas;
-  // The detailed court is painted once per resize, not sixty times a second.
+  if (existing && existing.width === width && existing.height === height && existing.dpr === dpr && existing.scale === scale) return existing.canvas;
+  // The detailed court is painted once per resize or court change, not sixty times a second.
   const canvas = document.createElement('canvas');
   canvas.width = Math.round(width * dpr);
   canvas.height = Math.round(height * dpr);
@@ -389,7 +390,7 @@ function getBackground(engine: GameEngine, width: number, height: number, dpr: n
   context.fillRect(0, 0, canvas.width, canvas.height);
   context.setTransform(dpr * scale, 0, 0, dpr * scale, 0, offsetY * dpr);
   drawLandscape(context, width / scale);
-  backgrounds.set(engine, { canvas, width, height, dpr });
+  backgrounds.set(engine, { canvas, width, height, dpr, scale });
   return canvas;
 }
 

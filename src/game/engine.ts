@@ -26,6 +26,9 @@ const LEVELS = {
   ace: { reaction: 0.065, error: 7, anticipation: 0.24, jumpChance: 0.98 },
 };
 
+// Phones play on a narrower court. Both online players must share one width.
+export const COURT_WIDTHS = { compact: 800, full: 1200 } as const;
+
 export interface Ball {
   x: number;
   y: number;
@@ -88,6 +91,7 @@ export interface RemotePlayerState {
 }
 
 export interface RemoteState {
+  width: number;
   phase: Phase;
   score: [number, number];
   server: Side;
@@ -193,7 +197,8 @@ export function predictLanding(ball: Ball, width: number) {
 }
 
 export class GameEngine {
-  readonly width: number;
+  width: number;
+  readonly homeWidth: number;
   phase: Phase = 'ready';
   mode: MatchMode;
   replication = false;
@@ -244,6 +249,7 @@ export class GameEngine {
 
   constructor(width = 1200, difficulty: Difficulty = 'rally', mode: MatchMode = 'ai') {
     this.width = width;
+    this.homeWidth = width;
     this.difficulty = difficulty;
     this.mode = mode;
     this.players = [this.makePlayer(0), this.makePlayer(1)];
@@ -274,8 +280,10 @@ export class GameEngine {
     this.emit();
   }
 
-  start(mode: MatchMode = this.mode) {
+  // Online hosts pass the shared court width. Every other match uses this device's own.
+  start(mode: MatchMode = this.mode, width = this.homeWidth) {
     this.mode = mode;
+    this.width = width;
     this.score = [0, 0];
     this.rally = 0;
     this.bestRally = 0;
@@ -547,8 +555,9 @@ export class GameEngine {
   }
 
   applyRemoteState(state: RemoteState) {
-    const firstFrame = this.remoteState === null;
+    const firstFrame = this.remoteState === null || this.width !== state.width;
     this.remoteState = state;
+    this.width = state.width;
     this.phase = state.phase;
     this.score = [...state.score];
     this.server = state.server;

@@ -1,6 +1,7 @@
 import Peer, { type DataConnection } from 'peerjs';
 import {
   clamp,
+  COURT_WIDTHS,
   type Controls,
   type GameEngine,
   type MatchResult,
@@ -102,6 +103,11 @@ function friendlyError(type: string) {
   }
 }
 
+// Only the two known courts are accepted from a peer.
+function cleanCourtWidth(value: unknown): number {
+  return value === COURT_WIDTHS.compact ? COURT_WIDTHS.compact : COURT_WIDTHS.full;
+}
+
 function isValidInput(value: unknown): value is Controls {
   if (!value || typeof value !== 'object') return false;
   const input = value as Record<string, unknown>;
@@ -121,6 +127,7 @@ function sanitizeState(value: unknown): RemoteState | null {
   const players = state.players as unknown as Record<string, unknown>[];
   if (!players.every((player) => ['x', 'y', 'vx', 'vy', 'squash'].every((key) => finite(player[key])) && typeof player.grounded === 'boolean')) return null;
   return {
+    width: cleanCourtWidth(state.width),
     phase: state.phase as Phase,
     score: [clamp(Math.round(state.score![0]), 0, 99), clamp(Math.round(state.score![1]), 0, 99)],
     server: (state.server === 1 ? 1 : 0) as Side,
@@ -148,6 +155,7 @@ function sanitizeState(value: unknown): RemoteState | null {
 export function createRemoteState(engine: GameEngine): RemoteState {
   const round = (number: number) => Math.round(number * 10) / 10;
   return {
+    width: engine.width,
     phase: engine.phase,
     score: [...engine.score],
     server: engine.server,
@@ -178,14 +186,21 @@ export class NetworkSession {
   private stopped = false;
   private lastStateAt = 0;
   private lastInputAt = 0;
+  private lastInput: Controls | null = null;
+  private readonly courtWidth: number;
+  private rivalCourtWidth: number = COURT_WIDTHS.full;
   private guestClosed = false;
   private hostAttempts = 0;
   private timeout: ReturnType<typeof setTimeout> | null = null;
   private pingTimer: ReturnType<typeof setInterval> | null = null;
 
-  constructor(handlers: SessionHandlers) {
+  constructor(handlers: SessionHandlers, courtWidth: number = COURT_WIDTHS.full) {
     this.handlers = handlers;
+    this.courtWidth = courtWidth;
   }
+
+  // If either player is on a phone, both play on the compact court.
+  get sharedCourtWidth() { return Math.min(this.courtWidth, this.rivalCourtWidth); }
 
   private update(change: Partial<NetworkInfo>) {
     this.info = { ...this.info, ...change };
@@ -292,7 +307,7 @@ export class NetworkSession {
     connection.on('open', () => {
       if (this.stopped) return;
       if (initiator) {
-        connection.send({ type: 'hello', name: this.info.selfName });
+        connection.send({ type: 'hello', name: this.info.selfName, courtWidth: this.courtWidth });
       }
       this.update({ status: 'connected', error: '' });
       this.startPing();
@@ -310,6 +325,7 @@ export class NetworkSession {
         if (this.info.role !== 'host' || typeof message.name !== 'string') return;
         const rivalName = cleanPlayerName(message.name);
         if (rivalName.length < 2) return;
+        this.rivalCourtWidth = cleanCourtWidth(message.courtWidth);
         this.clearTimeout();
         this.update({ status: 'connected', rivalName, error: '' });
         this.send({ type: 'welcome', name: this.info.selfName });
@@ -405,8 +421,13 @@ export class NetworkSession {
   sendInput(controls: Controls) {
     if (this.info.role !== 'guest') return;
     const now = performance.now();
-    if (now - this.lastInputAt < 24 && this.lastInputAt !== 0) return;
+    const last = this.lastInput;
+    const changed = !last || last.left !== controls.left || last.right !== controls.right || last.jump !== controls.jump;
+    // Only repeats are throttled. Dropping a change could lose a key release
+    // and leave the guest's player moving on the host.
+    if (!changed && now - this.lastInputAt < 24) return;
     this.lastInputAt = now;
+    this.lastInput = { ...controls };
     this.send({ type: 'input', controls: { left: controls.left, right: controls.right, jump: controls.jump } });
   }
 
@@ -472,12 +493,14 @@ export class NetworkSession {
     this.peer = null;
     this.lastStateAt = 0;
     this.lastInputAt = 0;
+    this.lastInput = null;
     this.info = emptyInfo();
     if (!silent) this.handlers.onInfo(this.info);
   }
 
   private lostConnection() {
     this.clearTimeout();
+    this.lastInput = null;
     if (this.pingTimer) clearInterval(this.pingTimer);
     this.pingTimer = null;
     try { this.connection?.close(); } catch { /* Already closed. */ }

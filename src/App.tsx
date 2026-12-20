@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { GameCourt } from './components/GameCourt';
 import { BallMark, Icon, MiniHead } from './components/Icons';
 import { Modal } from './components/Modal';
-import { GameEngine, type Difficulty, type MatchMode, type MatchResult, type Snapshot } from './game/engine';
+import { COURT_WIDTHS, GameEngine, type Difficulty, type MatchMode, type MatchResult, type Snapshot } from './game/engine';
 import { GameAudio } from './game/audio';
 import { NetworkSession, type NetworkEvent, type NetworkInfo } from './game/network';
 import { readProfileName, readRecords, readSettings, saveProfileName, saveRecord, saveSettings, type MatchRecord } from './game/storage';
@@ -20,7 +20,7 @@ function DifficultyBars({ level }: { level: number }) {
 
 export default function App() {
   const [initialSettings] = useState(readSettings);
-  const [engine] = useState(() => new GameEngine(window.innerWidth < 700 ? 800 : 1200, initialSettings.difficulty, initialSettings.mode));
+  const [engine] = useState(() => new GameEngine(window.innerWidth < 700 ? COURT_WIDTHS.compact : COURT_WIDTHS.full, initialSettings.difficulty, initialSettings.mode));
   const [audio] = useState(() => new GameAudio());
   const [snapshot, setSnapshot] = useState<Snapshot>(engine.snapshot);
   const [sound, setSound] = useState(initialSettings.sound);
@@ -38,7 +38,7 @@ export default function App() {
   const [network] = useState(() => new NetworkSession({
     onInfo: setNetworkInfo,
     onEvent: (event) => networkEvent.current(event),
-  }));
+  }, engine.homeWidth));
   const savedOnlineMatch = useRef('');
   const resumeAfterDialog = useRef(false);
   const noticeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -112,7 +112,7 @@ export default function App() {
     engine.replication = false;
     engine.playerNames = who;
     engine.onlineSide = asGuest ? 1 : 0;
-    engine.start('online');
+    engine.start('online', asGuest ? engine.homeWidth : network.sharedCourtWidth);
     if (asGuest) engine.replication = true;
     // Only the host broadcasts the shared start. The guest mirrors host state.
     if (!asGuest) network.startMatch();
@@ -212,7 +212,11 @@ export default function App() {
           if (engine.mode === 'online' && engine.replication) engine.applyRemoteState(event.state);
           break;
         case 'input':
-          if (engine.mode === 'online') engine.secondControls = { ...event.controls };
+          if (engine.mode === 'online') {
+            // Buffer the press so a tap shorter than one frame still jumps.
+            if (event.controls.jump && !engine.secondControls.jump) engine.queueJump(1);
+            engine.secondControls = { ...event.controls };
+          }
           break;
         case 'start':
           if (network.info.role === 'guest') {

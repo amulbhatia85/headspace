@@ -37,7 +37,7 @@ Chill, Rally, and Ace change the bot's reaction delay, prediction error, and jum
 
 Online matches use **PeerJS**, which establishes a direct, encrypted WebRTC data channel between the two browsers. The free PeerJS signaling broker is used only to introduce the peers and exchange room codes. No match data or accounts are stored on that service. STUN and best-effort TURN servers are used to find a route between different networks; a restrictive school, office, or symmetric-NAT network may block peer-to-peer play. Same-Wi-Fi play usually has the lowest latency.
 
-The **host** is authoritative. It runs the same 240 Hz physics engine and broadcasts sanitized snapshots about 30 times a second. The **guest** sends only left/right/jump input, never a score or ball position. The guest interpolates host snapshots for smooth rendering. Messages are schema-checked and numeric values are bounded before use. Room codes are randomly generated and not stored as accounts; players can reuse a save-on-device username.
+The **host** is authoritative. It runs the same 240 Hz physics engine and broadcasts sanitized snapshots about 30 times a second. The **guest** sends only left/right/jump input, never a score or ball position. The guest interpolates host snapshots for smooth rendering. If either player is on a small screen, both play on the same compact court. Messages are schema-checked and numeric values are bounded before use. Room codes are randomly generated and not stored as accounts; players can reuse a save-on-device username.
 
 Online multiplayer is direct peer-to-peer, not a persistent game server. It supports exactly two players per room: the host and one guest. Both must keep the page open. There is no public matchmaking, spectator mode, chat, or cloud leaderboard.
 
@@ -68,6 +68,8 @@ npx esbuild tests/physics.test.ts --bundle --platform=node --format=esm --outfil
 node .test-artifacts/physics-tests.mjs
 npx esbuild tests/storage.test.ts --bundle --platform=node --format=esm --outfile=.test-artifacts/storage-tests.mjs
 node .test-artifacts/storage-tests.mjs
+npx esbuild tests/network.test.ts --bundle --platform=node --format=esm --alias:peerjs=./tests/peerjs-stub.ts --outfile=.test-artifacts/network-tests.mjs
+node .test-artifacts/network-tests.mjs
 ```
 
 For the real-browser tests, run the dev server on port 5173 in another terminal:
