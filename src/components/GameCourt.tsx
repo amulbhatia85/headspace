@@ -5,6 +5,7 @@ import { formatTime } from '../game/storage';
 import { Icon, MiniHead } from './Icons';
 import { TouchControls } from './TouchControls';
 import { TutorialCard } from './TutorialCard';
+import { PowerBars } from './PowerBars';
 
 const emptyControls = (): Controls => ({ left: false, right: false, jump: false });
 
@@ -24,11 +25,12 @@ interface Props {
   onHostFrame?: (engine: GameEngine) => void;
   onOnlinePause?: () => void;
   onOnlineAction?: () => void;
+  onOnlinePower?: () => void;
   onTutorial: () => void;
   onSkipTutorial: () => void;
 }
 
-export function GameCourt({ engine, snapshot, blocked, onStart, onInteract, onLeaderboard, onChooseMode, onNotice, onlineRole, onlineNames, onlineLatency, onOnlineInput, onHostFrame, onOnlinePause, onOnlineAction, onTutorial, onSkipTutorial }: Props) {
+export function GameCourt({ engine, snapshot, blocked, onStart, onInteract, onLeaderboard, onChooseMode, onNotice, onlineRole, onlineNames, onlineLatency, onOnlineInput, onHostFrame, onOnlinePause, onOnlineAction, onOnlinePower, onTutorial, onSkipTutorial }: Props) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const panelRef = useRef<HTMLElement>(null);
   const [fullscreen, setFullscreen] = useState(false);
@@ -66,6 +68,11 @@ export function GameCourt({ engine, snapshot, blocked, onStart, onInteract, onLe
     if (engine.mode === 'online' && onlineRole === 'guest') onOnlineAction?.();
     else engine.queueAction(side);
   }, [engine, onlineRole, onOnlineAction]);
+
+  const unleash = useCallback((side: Side) => {
+    if (engine.mode === 'online' && onlineRole === 'guest') onOnlinePower?.();
+    else engine.usePower(side);
+  }, [engine, onlineRole, onOnlinePower]);
 
   const clearInputs = useCallback(() => {
     keys.current.clear();
@@ -143,6 +150,11 @@ export function GameCourt({ engine, snapshot, blocked, onStart, onInteract, onLe
         onInteract();
         if (!event.repeat) act(engine.mode === 'local' && event.code === 'ArrowDown' ? 1 : 0);
       }
+      if ((event.code === 'KeyE' || event.code === 'Slash') && live) {
+        event.preventDefault();
+        onInteract();
+        if (!event.repeat) unleash(engine.mode === 'local' && event.code === 'Slash' ? 1 : 0);
+      }
       if (movement[event.code] && ['playing', 'countdown', 'point'].includes(engine.phase)) {
         event.preventDefault();
         onInteract();
@@ -172,7 +184,7 @@ export function GameCourt({ engine, snapshot, blocked, onStart, onInteract, onLe
       document.removeEventListener('visibilitychange', visibility);
       clearInputs();
     };
-  }, [engine, blocked, onInteract, onStart, syncControls, clearInputs, onOnlinePause, act]);
+  }, [engine, blocked, onInteract, onStart, syncControls, clearInputs, onOnlinePause, act, unleash]);
 
   useEffect(() => {
     const changed = () => setFullscreen(document.fullscreenElement === panelRef.current);
@@ -215,15 +227,16 @@ export function GameCourt({ engine, snapshot, blocked, onStart, onInteract, onLe
       <div className="paper-texture" aria-hidden="true" />
       <div className="court-name"><Icon name="sun" size={17} /><span>THE COURTYARD<small>GOOD WEATHER. GREAT RALLIES.</small></span></div>
       {snapshot.practice !== null ? <TutorialCard lesson={snapshot.practice} done={snapshot.practiceDone} onSkip={onSkipTutorial} /> : <div className="scoreboard" aria-label={`Score: ${names[0]} ${snapshot.score[0]}, ${names[1]} ${snapshot.score[1]}`}>
-        <div className="score-player human"><MiniHead /><span><b>{online ? names[0] : local ? 'PLAYER 1' : 'YOU'}</b><small>{online ? (onlineRole === 'host' ? 'You · Host' : 'Host') : local ? 'A / D, W, S' : 'The human'}</small></span></div>
+        <div className="score-player human"><MiniHead /><span><b>{online ? names[0] : local ? 'PLAYER 1' : 'YOU'}</b><small>{online ? (onlineRole === 'host' ? 'You · Host' : 'Host') : local ? snapshot.powersOn ? 'A / D, W, S, E' : 'A / D, W, S' : 'The human'}</small></span></div>
         <div className="score-numbers">
           <span className="score-number human-score" key={`human-${snapshot.score[0]}`}>{String(snapshot.score[0]).padStart(2, '0')}</span>
           <span className="score-separator">:</span>
           <span className="score-number bot-score" key={`bot-${snapshot.score[1]}`}>{String(snapshot.score[1]).padStart(2, '0')}</span>
         </div>
-        <div className="score-player bot"><span><b>{online ? names[1] : local ? 'PLAYER 2' : 'THE BOT'}</b><small>{online ? (onlineRole === 'guest' ? 'You · Guest' : 'Guest') : local ? 'Arrow keys' : 'The machine'}</small></span><MiniHead bot /></div>
+        <div className="score-player bot"><span><b>{online ? names[1] : local ? 'PLAYER 2' : 'THE BOT'}</b><small>{online ? (onlineRole === 'guest' ? 'You · Guest' : 'Guest') : local ? (snapshot.powersOn ? 'Arrows and /' : 'Arrow keys') : 'The machine'}</small></span><MiniHead bot /></div>
       </div>}
-      {snapshot.matchPoint !== null && ['playing', 'countdown'].includes(snapshot.phase) && <span className={`match-point-tag ${snapshot.matchPoint === 1 ? 'is-coral' : ''}`}>MATCH POINT</span>}
+      {snapshot.powersOn && snapshot.phase !== 'ready' && <PowerBars powers={snapshot.powers} meters={snapshot.meters} local={local} ownSide={online ? ownOnline : 0} practice={snapshot.practice !== null} />}
+      {snapshot.matchPoint !== null && ['playing', 'countdown'].includes(snapshot.phase) && <span className={`match-point-tag ${snapshot.powersOn ? 'has-bars' : ''} ${snapshot.matchPoint === 1 ? 'is-coral' : ''}`}>MATCH POINT</span>}
       <div className="court-actions">
         <button className="court-icon-button" onClick={() => online && onOnlinePause ? onOnlinePause() : engine.togglePause()} disabled={snapshot.phase === 'ready' || snapshot.phase === 'over'} aria-label={snapshot.phase === 'paused' ? 'Resume game' : 'Pause game'} title="Pause / resume (P)" aria-keyshortcuts="P Escape"><Icon name={snapshot.phase === 'paused' ? 'play' : 'pause'} size={19} /></button>
         <button className="court-icon-button" onClick={() => void toggleFullscreen()} aria-label={fullscreen ? 'Exit fullscreen' : 'Enter fullscreen'} title={fullscreen ? 'Exit fullscreen' : 'Fullscreen'}><Icon name={fullscreen ? 'shrink' : 'expand'} size={17} /></button>
@@ -274,7 +287,7 @@ export function GameCourt({ engine, snapshot, blocked, onStart, onInteract, onLe
       {online ? <span className="match-rules online-rules"><Icon name="wifi" size={12} /> ONLINE <i /> {onlineLatency !== null && onlineLatency !== undefined ? `${onlineLatency} MS` : 'SYNCED'}</span> : <span className="match-rules">FIRST TO 11 <i /> WIN BY 2</span>}
       <div className="match-tools">{snapshot.phase !== 'ready' && <span className="match-clock">{formatTime(snapshot.seconds)}</span>}<button className="restart-button change-mode-button" onClick={onChooseMode} aria-label={online ? 'Leave online mode' : 'Change mode'}><Icon name={online ? 'close' : 'keyboard'} size={15} /><span><span className="mode-action-prefix">{online ? 'Leave ' : 'Change '}</span>mode</span></button>{!online && <button className="restart-button" onClick={onStart} disabled={snapshot.phase === 'ready'} title="Restart match (R)"><Icon name="restart" size={14} /> Restart <kbd>R</kbd></button>}</div>
     </div>
-    <TouchControls local={local} online={online} onlineSide={ownOnline} active={active && !blocked} pressed={touchPressed} onControl={touch} onAction={(side) => { onInteract(); act(side); }} />
+    <TouchControls local={local} online={online} onlineSide={ownOnline} active={active && !blocked} pressed={touchPressed} onControl={touch} onAction={(side) => { onInteract(); act(side); }} onPower={(side) => { onInteract(); unleash(side); }} powers={snapshot.powersOn ? snapshot.powers : null} meters={snapshot.meters} />
     <span className="sr-only" aria-live="polite">{snapshot.phase === 'point' || snapshot.phase === 'over' ? `${names[0]} ${snapshot.score[0]}, ${names[1]} ${snapshot.score[1]}. ${snapshot.phase === 'over' ? (local ? `${names[snapshot.winner ?? 0]} wins the match.` : snapshot.winner === 0 ? 'You win the match.' : 'The bot wins the match.') : ''}` : ''}</span>
   </section>;
 }

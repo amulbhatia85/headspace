@@ -724,3 +724,66 @@ kbd { display: inline-flex; align-items: center; justify-content: center; min-wi
 .start-content .keyboard-hint { display: inline-block; padding: 4px 12px; border-radius: 20px; background: #fbfaf1e0; }
 @media (max-width: 700px) { .start-content .start-eyebrow { display: none; } }
 @media (pointer: coarse) { .start-content .keyboard-hint { display: none; } }
+
+/* Phase 2: power meter, buttons and picker */
+.power-bars { position: absolute; z-index: 4; left: 50%; top: 84px; transform: translateX(-50%); display: flex; gap: 36px; pointer-events: none; }
+.power-bars.is-practice { left: 14%; top: 24px; transform: none; }
+.power-bar { display: flex; align-items: center; gap: 6px; color: var(--power); }
+.power-bar.is-right { flex-direction: row-reverse; }
+.power-track { position: relative; width: 138px; height: 17px; border-radius: 9px; overflow: hidden; background: #fbfaf1d9; border: 1px solid #cfd5bd; }
+.power-track i { position: absolute; inset: 0 auto 0 0; background: var(--power); opacity: .32; transition: width 250ms ease-out; }
+.is-right .power-track i { inset: 0 0 0 auto; }
+.power-track b { position: relative; display: block; text-align: center; font-size: 10px; font-weight: 600; line-height: 15px; color: #304d3d; white-space: nowrap; }
+.power-bar.is-ready .power-track { border-color: var(--power); animation: power-glow 900ms infinite alternate; }
+.power-bar.is-ready .power-track i { opacity: 1; }
+.power-bar.is-ready .power-track b { color: #fff; letter-spacing: 1px; }
+@keyframes power-glow { to { box-shadow: 0 0 12px var(--power); } }
+.match-point-tag.has-bars { top: 110px; }
+.power-button { flex-direction: column; gap: 1px; min-width: 54px; position: relative; overflow: hidden; color: #66705a; background: linear-gradient(to top, color-mix(in srgb, var(--power) 35%, #f3f2e6) var(--charge), #f3f2e6 var(--charge)); }
+.power-button span { font-size: 10px; font-weight: 600; line-height: 1; }
+.touch-controls .power-button:disabled { opacity: .8; }
+.touch-controls .power-button.is-ready { background: var(--power); color: #fff; border-color: var(--power); box-shadow: 0 3px 0 color-mix(in srgb, var(--power) 65%, #000); }
+.power-picker { margin: 18px 0; padding: 14px 15px; border: 1px solid #dde2cf; border-radius: 10px; background: #fcfbf5; }
+.power-picker header { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 32px; }
+.power-picker header > strong { font-size: 14px; }
+.picker-tabs { display: flex; gap: 4px; }
+.picker-tabs button { padding: 7px 11px; border-radius: 7px; background: none; color: #66735a; font-size: 13px; }
+.picker-tabs button[aria-pressed=true] { background: #e4ebcb; color: #304d3d; font-weight: 600; }
+.power-switch { display: flex; align-items: center; gap: 8px; font-size: 13px; cursor: pointer; }
+.power-switch input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.power-switch i { width: 38px; height: 22px; border-radius: 12px; background: #c9cfba; position: relative; transition: background 150ms; }
+.power-switch i::after { content: ''; position: absolute; width: 16px; height: 16px; border-radius: 50%; background: #fff; left: 3px; top: 3px; transition: transform 150ms; }
+.power-switch input:checked + i { background: #4d7a55; }
+.power-switch input:checked + i::after { transform: translateX(16px); }
+.power-switch input:focus-visible + i { outline: 2px solid #7c9858; outline-offset: 3px; }
+.power-grid { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 7px; margin: 10px 0; }
+.power-grid button { display: flex; flex-direction: column; align-items: center; gap: 5px; padding: 10px 3px 8px; border-radius: 8px; border: 1px solid #dde2cf; background: #fff; color: var(--power); }
+.power-grid button span { font-size: 11px; color: #4c5f48; }
+.power-grid button[aria-pressed=true] { background: var(--power); border-color: var(--power); color: #fff; }
+.power-grid button[aria-pressed=true] span { color: #fff; font-weight: 600; }
+.power-picker p { font-size: 13px; line-height: 1.5; color: #66735a; }
+.power-picker p strong { color: #304d3d; font-weight: 600; }
+@media (max-width: 900px) { .power-bars { top: 74px; gap: 20px; } .match-point-tag.has-bars { top: 98px; } }
+@media (max-width: 700px) {
+  .power-bars { top: 68px; gap: 10px; }
+  .power-bars.is-practice { left: auto; right: 12px; top: 112px; }
+  .power-track { width: 112px; }
+  .power-bar kbd { display: none; }
+  .game-panel .court-actions { top: 94px; }
+  .game-panel .arena:has(.tutorial-card) .court-actions { top: 14px; }
+  .match-point-tag.has-bars { top: 96px; }
+  .power-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .direction-controls { gap: 6px; }
+  .touch-controls { gap: 6px; }
+  .touch-controls .touch-button { padding: 0; }
+  .touch-controls .power-button, .touch-controls .action-button { min-width: 0; width: 52px; }
+  .touch-controls:not(.local-touch-controls) .jump-button { min-width: 0; width: 74px; gap: 3px; }
+  .local-touch-controls .player-touch-buttons .touch-button { width: auto; }
+  .local-touch-controls .power-button { grid-column: 1 / -1; flex-direction: row; gap: 7px; }
+}
+@media (max-width: 370px) {
+  .power-track { width: 92px; }
+  .touch-controls:not(.local-touch-controls) .touch-button { width: 42px; }
+  .touch-controls:not(.local-touch-controls) .jump-button { width: 56px; font-size: 11px; }
+  .touch-controls .jump-button svg { width: 15px; }
+}

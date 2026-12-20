@@ -8,6 +8,7 @@ const lessons = [
   { title: 'Set it up', text: 'Stand still under the ball and press just before it lands on you.', keys: 'S or Down', touch: 'Smash button, standing still' },
   { title: 'Smash it', text: 'Jump, then press just before you touch the ball.', keys: 'Jump, then S or Down', touch: 'Jump, then Smash' },
   { title: 'Save it', text: 'Run right and dash to reach the low ball.', keys: 'Hold D, press S', touch: 'Hold right, tap Smash' },
+  { title: 'Unleash your power', text: 'Hits fill your meter. It is full now: use it, then hit the ball.', keys: 'E', touch: 'Power button' },
 ];
 
 export function TutorialCard({ lesson, done, onSkip }: { lesson: number; done: boolean; onSkip: () => void }) {

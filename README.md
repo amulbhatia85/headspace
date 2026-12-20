@@ -26,6 +26,14 @@ npm run preview
   - While running: **dash** to save a low ball. It recharges in about a second.
   - Standing still: **set** the ball high for your own smash.
 - Each side has **three touches** to return the ball. A fourth touch gives the point away. The dots above a player show touches used.
+- Hits fill a **power meter**; smashes, perfect hits and saves fill it faster. When it is full, press **E** (Player 2: **/**) or tap **Power**. Each player picks one power before the match, and the bot picks at random:
+  - **Fire Smash**: the next hit blazes, even from the ground. Smash, set or dash into it; a plain header gets knocked back.
+  - **Freeze**: an ice wave along the floor. Jump over it, or tap fast to thaw.
+  - **Giant Head**: a bigger head for 7 seconds. Aim wide, or pop it with a perfect smash.
+  - **Curve Ball**: the next hit bends short, or deep if you are running forward. A purple trail gives it away.
+  - **Shield**: the floor bounces the ball back. A perfect or fire smash breaks through.
+  - **Low Gravity**: your half floats for 7 seconds and every hit in the air blazes.
+- Turn **Powers** off in the mode menu for **Classic**: the same game with no meter. Online, the host's setting applies.
 - New players can choose **Learn in 30 seconds** for a playable, unscored tutorial.
 - Both players can move and jump simultaneously. Hold jump to jump again on landing.
 - Head the ball: automatic on physical contact. Movement and jump timing shape the return.
@@ -37,7 +45,7 @@ npm run preview
 - If the host leaves or the connection drops, the remaining player gets a clear disconnection screen and can start a fresh room. `?room=CODE` invite links pre-fill the join form.
 - First to **11**, with a **two-point lead**, wins. The central wall and the glass side walls are solid.
 
-Chill, Rally, and Ace change the bot's reaction delay, prediction error, and how often it jumps, smashes, sets, and dashes. They do not change its maximum speed, acceleration, jump strength, or the power of any move. In two-player mode, the AI is completely disabled and both humans use the exact same physics.
+Chill, Rally, and Ace change the bot's reaction delay, prediction error, and how often it jumps, smashes, sets, dashes, uses its power, and dodges yours. They do not change its maximum speed, acceleration, jump strength, or the power of any move. In two-player mode, the AI is completely disabled and both humans use the exact same physics.
 
 ## Online play
 
@@ -53,6 +61,8 @@ Online multiplayer is direct peer-to-peer, not a persistent game server. It supp
 - `src/game/network.ts`: PeerJS/WebRTC session, username handshake, random room codes, validated messages, bounded host snapshots, input forwarding, pause and rematch messages, latency reporting, and disconnect cleanup.
 - `src/components/OnlineLobby.tsx`: host/join forms, username validation, copyable code/invite link, waiting and connected screens, and recovery states.
 - `src/game/engine.ts`: fixed 240 Hz physics, trajectory prediction, shared player movement, circle-circle and circle-rectangle collision resolution, scoring, and state transitions.
+- `src/game/powers.ts`: power names, descriptions, charge rates, and every balance number.
+- `src/components/PowerPicker.tsx` and `src/components/PowerBars.tsx`: power choice, Classic switch, and live meters.
 - `src/game/renderer.ts`: responsive Canvas renderer, cached court illustration, animated characters, ball spin, particles, and impact shake.
 - `src/components/GameCourt.tsx`: animation loop, keyboard and multi-pointer controls, fullscreen, live scoreboard, and match overlays.
 - `src/components/TutorialCard.tsx`: instructions and progress for the playable tutorial.
@@ -79,6 +89,8 @@ npx esbuild tests/network.test.ts --bundle --platform=node --format=esm --alias:
 node .test-artifacts/network-tests.mjs
 npx esbuild tests/moves.test.ts --bundle --platform=node --format=esm --outfile=.test-artifacts/moves-tests.mjs
 node .test-artifacts/moves-tests.mjs
+npx esbuild tests/powers.test.ts --bundle --platform=node --format=esm --alias:peerjs=./tests/peerjs-stub.ts --outfile=.test-artifacts/powers-tests.mjs
+node .test-artifacts/powers-tests.mjs
 ```
 
 For the real-browser tests, run the dev server on port 5173 in another terminal:

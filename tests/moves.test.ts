@@ -138,6 +138,7 @@ test('the tutorial can be finished on both courts and starts a clean match after
           if (player.grounded && gap > -190) engine.queueJump(0);
           if (!player.grounded && gap > -75) engine.queueAction(0);
         }
+        if (practice.lesson === 5 && player.meter >= 100) engine.usePower(0);
         if (practice.lesson === 4 && player.dashCooldown <= 0 && Math.abs(player.vx) > 200 && steer < 140) engine.queueAction(0);
       }
       engine.tick(1 / 60);

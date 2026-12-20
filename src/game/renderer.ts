@@ -1,4 +1,5 @@
 import { GameEngine, PHYSICS, type Player } from './engine';
+import { POWER_RULES, POWERS } from './powers';
 
 const TAU = Math.PI * 2;
 const COLORS = { sky: '#f1f2e5', ink: '#304e3e', cream: '#f8efcf' };
@@ -238,6 +239,131 @@ function drawSideWalls(ctx: CanvasRenderingContext2D, width: number, margin: num
   }
 }
 
+// Court-wide power effects that sit behind the players.
+function drawPowerField(ctx: CanvasRenderingContext2D, engine: GameEngine, reducedMotion: boolean) {
+  const time = engine.visualTime;
+  const middle = engine.width / 2;
+  if (engine.floating > 0) {
+    const left = engine.floatSide === 0 ? PHYSICS.sideWall : middle;
+    const span = middle - PHYSICS.sideWall;
+    const fade = Math.min(1, engine.floating);
+    const tint = ctx.createLinearGradient(0, 60, 0, PHYSICS.floor);
+    tint.addColorStop(0, '#5666c400');
+    tint.addColorStop(1, '#5666c455');
+    ctx.globalAlpha = fade;
+    ctx.fillStyle = tint;
+    ctx.fillRect(left, 60, span, PHYSICS.floor - 56);
+    ctx.fillStyle = '#eef0ff';
+    for (let i = 0; i < 16; i++) {
+      const rise = reducedMotion ? 0.5 : (time * (0.12 + (i % 4) * 0.04) + i * 0.137) % 1;
+      ctx.globalAlpha = fade * (1 - rise) * 0.9;
+      ctx.fillRect(left + ((i * 97.3) % span), PHYSICS.floor - rise * 320, 4, 4);
+    }
+    ctx.globalAlpha = 1;
+  }
+  for (const player of engine.players) {
+    if (player.shield <= 0) continue;
+    const left = player.side === 0 ? PHYSICS.sideWall : middle + 8;
+    const span = middle - 8 - PHYSICS.sideWall;
+    const pulse = reducedMotion ? 0.7 : 0.6 + Math.sin(time * 6) * 0.2;
+    const blink = player.shield < 1.5 && !reducedMotion ? (Math.sin(time * 20) > 0 ? 1 : 0.3) : 1;
+    ctx.globalAlpha = blink;
+    const glow = ctx.createLinearGradient(0, PHYSICS.floor - 44, 0, PHYSICS.floor + 2);
+    glow.addColorStop(0, '#4fd0c300');
+    glow.addColorStop(1, '#3fbdb199');
+    ctx.fillStyle = glow;
+    ctx.fillRect(left, PHYSICS.floor - 44, span, 46);
+    ctx.globalAlpha = blink * pulse;
+    ctx.strokeStyle = '#d8fff9';
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.moveTo(left, PHYSICS.floor - 1);
+    ctx.lineTo(left + span, PHYSICS.floor - 1);
+    ctx.stroke();
+    ctx.globalAlpha = 1;
+  }
+  if (engine.wave) {
+    const direction = engine.wave.side === 0 ? 1 : -1;
+    for (let i = 0; i < 7; i++) {
+      const x = engine.wave.x - direction * i * 15;
+      const height = (i === 0 ? 34 : 46 - i * 6) * (i % 2 ? 0.75 : 1);
+      ctx.globalAlpha = 1 - i * 0.12;
+      ctx.fillStyle = i % 2 ? '#bfe6f5' : '#7cc3e2';
+      ctx.beginPath();
+      ctx.moveTo(x - 9, PHYSICS.floor + 3);
+      ctx.lineTo(x + direction * 7, PHYSICS.floor - height);
+      ctx.lineTo(x + 9, PHYSICS.floor + 3);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+  }
+}
+
+// Auras, ice and countdown rings drawn over each player.
+function drawPowerAura(ctx: CanvasRenderingContext2D, engine: GameEngine, player: Player, reducedMotion: boolean) {
+  const time = engine.visualTime;
+  const radius = engine.headRadius(player);
+  const power = engine.powerOf(player.side);
+  const color = POWERS[power].color;
+  if (player.armed > 0) {
+    for (let i = 0; i < 9; i++) {
+      const angle = (i / 9) * TAU + (reducedMotion ? 0 : time * (power === 'curve' ? 4 : 0.6));
+      const flicker = reducedMotion ? 1 : 0.75 + Math.sin(time * 17 + i * 2.1) * 0.35;
+      const reach = radius + 5;
+      ctx.save();
+      ctx.translate(player.x + Math.cos(angle) * reach, player.y + Math.sin(angle) * reach);
+      ctx.globalAlpha = 0.85;
+      ctx.fillStyle = power === 'curve' ? (i % 2 ? '#b58ee0' : '#8656bd') : i % 2 ? '#f6b23c' : '#e2562c';
+      ctx.beginPath();
+      ctx.moveTo(-5, 4);
+      ctx.quadraticCurveTo(-6, -5, 0, -14 * flicker);
+      ctx.quadraticCurveTo(6, -5, 5, 4);
+      ctx.fill();
+      ctx.restore();
+    }
+    ctx.globalAlpha = 1;
+  }
+  if (player.frozen > 0) {
+    ctx.save();
+    ctx.translate(player.x, player.y + 8);
+    ctx.globalAlpha = 0.62;
+    ctx.fillStyle = '#bfe8f7';
+    ctx.strokeStyle = '#5fb0d3';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    for (const [i, [x, y]] of [[-34, 42], [-42, 4], [-27, -38], [4, -47], [33, -32], [42, 8], [33, 42]].entries()) {
+      if (i) ctx.lineTo(x, y); else ctx.moveTo(x, y);
+    }
+    ctx.closePath();
+    ctx.fill();
+    ctx.globalAlpha = 1;
+    ctx.stroke();
+    ctx.strokeStyle = '#ffffffcc';
+    ctx.beginPath();
+    ctx.moveTo(-24, -18);
+    ctx.lineTo(-10, -32);
+    ctx.moveTo(-28, 0);
+    ctx.lineTo(-16, -12);
+    ctx.stroke();
+    ctx.restore();
+  }
+  if (player.stun > 0) {
+    for (let i = 0; i < 3; i++) {
+      const angle = time * 7 + i * 2.1;
+      ellipse(ctx, player.x + Math.cos(angle) * 24, player.y - radius - 10 + Math.sin(angle) * 5, 4, 4, '#f3b63f');
+    }
+  }
+  const [left, total] = player.armed > 0 ? [player.armed, POWER_RULES.armedTime]
+    : player.giant > 0 ? [player.giant, POWER_RULES.giantTime]
+      : player.shield > 0 ? [player.shield, POWER_RULES.shieldTime]
+        : player.frozen > 0 ? [player.frozen, POWER_RULES.frozenTime]
+          : engine.floating > 0 && engine.floatSide === player.side ? [engine.floating, POWER_RULES.gravityTime] : [0, 1];
+  if (left > 0) {
+    rounded(ctx, player.x - 26, PHYSICS.floor + 22, 52, 6, 3, '#fbf8e8');
+    rounded(ctx, player.x - 25, PHYSICS.floor + 23, 50 * Math.min(1, left / total), 4, 2, player.frozen > 0 ? '#3f97c4' : color);
+  }
+}
+
 function drawEffects(ctx: CanvasRenderingContext2D, engine: GameEngine, reducedMotion: boolean) {
   if (!reducedMotion) for (const ring of engine.rings) {
     const progress = 1 - ring.life / ring.maxLife;
@@ -292,11 +418,12 @@ function drawTouches(ctx: CanvasRenderingContext2D, engine: GameEngine) {
   if (engine.touchSide === null || engine.touches === 0 || engine.phase !== 'playing') return;
   const player = engine.players[engine.touchSide];
   const last = engine.touches >= PHYSICS.maxTouches;
+  const top = player.y - engine.headRadius(player) - 17;
   for (let i = 0; i < PHYSICS.maxTouches; i++) {
     const x = player.x + (i - 1) * 13;
     const used = i < engine.touches;
-    ellipse(ctx, x, player.y - 46, 5.2, 5.2, '#fbf8e8');
-    ellipse(ctx, x, player.y - 46, 3.6, 3.6, used ? (last ? '#c4502f' : '#55765c') : '#cfd6bd');
+    ellipse(ctx, x, top, 5.2, 5.2, '#fbf8e8');
+    ellipse(ctx, x, top, 3.6, 3.6, used ? (last ? '#c4502f' : '#55765c') : '#cfd6bd');
   }
 }
 
@@ -399,7 +526,9 @@ function drawPlayer(ctx: CanvasRenderingContext2D, player: Player, ball: { x: nu
 
   ctx.save();
   const squash = player.squash * 0.12;
-  ctx.scale(1 + squash, 1 - squash);
+  // Grow and shrink smoothly at the ends of Giant Head.
+  const size = player.giant > 0 ? 1 + (POWER_RULES.giantScale - 1) * Math.min(1, player.giant * 3, (POWER_RULES.giantTime - player.giant) * 5 + 0.2) : 1;
+  ctx.scale((1 + squash) * size, (1 - squash) * size);
   ctx.fillStyle = COLORS.cream;
   ctx.beginPath();
   ctx.moveTo(24, -15);
@@ -478,14 +607,23 @@ function drawBall(ctx: CanvasRenderingContext2D, engine: GameEngine, reducedMoti
   const height = Math.max(0, PHYSICS.floor - y);
   ellipse(ctx, x + 4, PHYSICS.floor + 1, Math.max(6, 18 - height * 0.025), 3.5, '#6f5e4120');
   if (!idle && engine.phase !== 'point') {
-    const fast = Math.hypot(ball.vx, ball.vy) > 660;
+    const fast = Math.hypot(ball.vx, ball.vy) > 660 || !!ball.mark || !!ball.curve;
+    const trail = ball.mark === 'fire' ? '#e8552b' : ball.curve ? '#9a66d6' : fast ? '#efa650' : '#e8d9a3';
     for (let i = engine.trail.length - 1; i >= 1; i--) {
       const position = engine.trail[i];
       const opacity = (1 - i / engine.trail.length) * (fast ? 0.42 : 0.13);
       ctx.globalAlpha = opacity;
-      ellipse(ctx, position.x, position.y, r * (1 - i * 0.055), r * (1 - i * 0.055), fast ? '#efa650' : '#e8d9a3');
+      ellipse(ctx, position.x, position.y, r * (1 - i * 0.055), r * (1 - i * 0.055), trail);
     }
     ctx.globalAlpha = 1;
+  }
+
+  if (ball.mark === 'fire' || ball.curve) {
+    const glow = ctx.createRadialGradient(x, y, 6, x, y, 34);
+    glow.addColorStop(0, ball.curve ? '#a978e6cc' : '#ffb03acc');
+    glow.addColorStop(1, ball.curve ? '#8656bd00' : '#e2462000');
+    ctx.fillStyle = glow;
+    ctx.fillRect(x - 34, y - 34, 68, 68);
   }
 
   ctx.save();
@@ -570,9 +708,11 @@ export function renderGame(ctx: CanvasRenderingContext2D, engine: GameEngine, wi
   ctx.restore();
   drawSideWalls(ctx, engine.width, offsetX / scale);
   drawWall(ctx, engine.width);
+  drawPowerField(ctx, engine, reducedMotion);
   drawLesson(ctx, engine, reducedMotion);
   const idle = engine.phase === 'ready' || engine.phase === 'over';
   for (const player of engine.players) drawPlayer(ctx, player, engine.ball, engine.visualTime, idle, reducedMotion, engine.mode === 'local', engine.mode === 'online', engine.onlineSide, engine.playerNames);
+  for (const player of engine.players) drawPowerAura(ctx, engine, player, reducedMotion);
   drawBall(ctx, engine, reducedMotion);
   drawTouches(ctx, engine);
 

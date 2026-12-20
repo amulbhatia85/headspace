@@ -75,6 +75,32 @@ export class GameAudio {
         note(587, 880, 0.04, 0.16, 0.05, 'triangle');
         cheer(0.09, 0.9);
         break;
+      case 'charged':
+        [523, 784, 1047].forEach((frequency, i) => note(frequency, frequency, i * 0.06, 0.16, 0.06, 'triangle'));
+        break;
+      case 'fire':
+        noise(0, 0.5, 0.2, 300, 1900, 0.12);
+        note(90, 260, 0, 0.4, 0.14, 'sawtooth');
+        break;
+      case 'freeze':
+        noise(0, 0.5, 0.16, 5200, 1800, 0.05);
+        [1568, 1319, 1047].forEach((frequency, i) => note(frequency, frequency * 0.97, i * 0.08, 0.22, 0.045, 'sine'));
+        break;
+      case 'frozen':
+        noise(0, 0.14, 0.3, 4800, 1400);
+        note(1900, 700, 0, 0.18, 0.07, 'triangle');
+        break;
+      case 'giant': note(90, 360, 0, 0.5, 0.2, 'sine'); note(180, 540, 0.05, 0.42, 0.07, 'triangle'); break;
+      case 'curve': note(420, 900, 0, 0.18, 0.08, 'sine'); note(900, 420, 0.17, 0.2, 0.08, 'sine'); break;
+      case 'shield': [330, 440, 660].forEach((frequency, i) => note(frequency, frequency, i * 0.05, 0.45, 0.065, 'sine')); break;
+      case 'gravity': note(620, 160, 0, 0.7, 0.12, 'sine'); note(310, 80, 0.06, 0.7, 0.08, 'triangle'); break;
+      case 'dodge': note(440, 880, 0, 0.14, 0.08, 'triangle'); cheer(0.06, 0.6); break;
+      case 'block': note(330, 990, 0, 0.25, 0.16, 'sine'); cheer(0.09, 0.9); break;
+      case 'shatter':
+        noise(0, 0.3, 0.3, 6000, 1500);
+        [2100, 1700, 1300].forEach((frequency, i) => note(frequency, frequency * 0.7, i * 0.04, 0.16, 0.04, 'triangle'));
+        break;
+      case 'burn': noise(0, 0.35, 0.26, 2600, 300); note(160, 60, 0, 0.25, 0.2, 'sawtooth'); break;
       case 'fault':
         note(190, 150, 0, 0.16, 0.09, 'square');
         note(150, 110, 0.15, 0.24, 0.09, 'square');

@@ -1,6 +1,7 @@
 import type { CSSProperties } from 'react';
+import type { PowerId } from '../game/powers';
 
-export type IconName = 'arrow' | 'left' | 'right' | 'up' | 'play' | 'pause' | 'restart' | 'sound' | 'muted' | 'expand' | 'shrink' | 'help' | 'trophy' | 'close' | 'sun' | 'check' | 'spark' | 'keyboard' | 'head' | 'chevron' | 'wifi' | 'copy' | 'lock' | 'users' | 'bolt' | 'down';
+export type IconName = 'arrow' | 'left' | 'right' | 'up' | 'play' | 'pause' | 'restart' | 'sound' | 'muted' | 'expand' | 'shrink' | 'help' | 'trophy' | 'close' | 'sun' | 'check' | 'spark' | 'keyboard' | 'head' | 'chevron' | 'wifi' | 'copy' | 'lock' | 'users' | 'bolt' | 'down' | PowerId;
 
 const paths: Record<IconName, React.ReactNode> = {
   arrow: <><path d="M4 12h15M13 5l7 7-7 7" /></>,
@@ -28,6 +29,12 @@ const paths: Record<IconName, React.ReactNode> = {
   lock: <><rect x="4" y="10" width="16" height="11" rx="2" /><path d="M8 10V7a4 4 0 0 1 8 0v3M12 14v3" /></>,
   bolt: <path d="M13 2 5 13.5h6L10 22l9-12.5h-6.5L13 2Z" />,
   down: <><path d="M12 4v15M5 12l7 7 7-7" /></>,
+  fire: <path d="M12 22a7 7 0 0 0 7-7c0-4-3-6-4-10-3 1.5-4 4-3.5 7C10 11 9.5 9.5 9.5 8 7 10 5 12 5 15a7 7 0 0 0 7 7Zm0 0c-2 0-3-1.5-3-3s1.5-2.5 3-4c1.5 1.5 3 2.5 3 4s-1 3-3 3Z" />,
+  freeze: <path d="M12 2v20M3.5 7l17 10M20.5 7l-17 10M9.5 3.5 12 6l2.5-2.5M9.5 20.5 12 18l2.5 2.5" />,
+  giant: <><circle cx="12" cy="12" r="4" /><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5" /></>,
+  curve: <><path d="M3 18C6 5 15 4 17 12" /><circle cx="17.5" cy="16.5" r="3.5" /></>,
+  shield: <path d="M12 3l8 3v6c0 5-3.5 8-8 9.5C7.5 20 4 17 4 12V6l8-3Z" />,
+  gravity: <><circle cx="12" cy="14" r="4" /><path d="M2.5 17c3 2.5 16 1 19-5M12 7V2m-2.5 2.5L12 2l2.5 2.5" /></>,
   users: <><circle cx="9" cy="8" r="3.5" /><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 5a3.5 3.5 0 0 1 0 7m1.5 2a5 5 0 0 1 4 5" /></>,
 };
 

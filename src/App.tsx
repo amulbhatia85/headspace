@@ -5,8 +5,10 @@ import { Modal } from './components/Modal';
 import { COURT_WIDTHS, GameEngine, type Difficulty, type MatchMode, type MatchResult, type Snapshot } from './game/engine';
 import { GameAudio } from './game/audio';
 import { NetworkSession, type NetworkEvent, type NetworkInfo } from './game/network';
-import { readProfileName, readRecords, readSettings, saveProfileName, saveRecord, saveSettings, type MatchRecord } from './game/storage';
+import { readProfileName, readPowers, readRecords, readSettings, savePowers, saveProfileName, saveRecord, saveSettings, type MatchRecord } from './game/storage';
 import { OnlineLobby } from './components/OnlineLobby';
+import { PowerPicker } from './components/PowerPicker';
+import type { PowerId } from './game/powers';
 
 const difficulties: { id: Difficulty; name: string; description: string }[] = [
   { id: 'chill', name: 'Chill', description: 'A little room to find your rhythm.' },
@@ -41,6 +43,8 @@ export default function App() {
     onInfo: setNetworkInfo,
     onEvent: (event) => networkEvent.current(event),
   }, engine.homeWidth));
+  const [powers, setPowers] = useState(readPowers);
+  const powersRef = useRef(powers);
   const savedOnlineMatch = useRef('');
   const resumeAfterDialog = useRef(false);
   const noticeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -69,9 +73,9 @@ export default function App() {
 
   useEffect(() => {
     engine.onChange = setSnapshot;
-    engine.onSound = (effect) => {
+    engine.onSound = (effect, x, y) => {
       audio.play(effect);
-      if (engine.mode === 'online' && network.info.role === 'host') network.sendEffect(effect, engine.ball.x, engine.ball.y);
+      if (engine.mode === 'online' && network.info.role === 'host') network.sendEffect(effect, x ?? engine.ball.x, y ?? engine.ball.y);
     };
     engine.onFinish = (result) => {
       saveResult(result);
@@ -105,11 +109,33 @@ export default function App() {
     audio.dispose();
   }, [audio, network]);
 
+  useEffect(() => { network.choosePower(powersRef.current.picks[0]); }, [network]);
+
+  const changePowers = (change: Partial<typeof powers>) => {
+    const next = { ...powersRef.current, ...change };
+    powersRef.current = next;
+    setPowers(next);
+    savePowers(next);
+    network.choosePower(next.picks[0]);
+  };
+  const pickPower = (side: 0 | 1, power: PowerId) => {
+    const picks: [PowerId, PowerId] = [...powersRef.current.picks];
+    picks[side] = power;
+    changePowers({ picks });
+  };
+
+  // Every match starts with the latest picks. The bot chooses its own.
+  const loadPowers = useCallback((second: PowerId) => {
+    engine.powersOn = powersRef.current.on;
+    engine.powers = [powersRef.current.picks[0], second];
+  }, [engine]);
+
   const interact = useCallback(() => audio.unlock(), [audio]);
   const startMatch = useCallback(() => {
     audio.unlock();
+    loadPowers(powersRef.current.picks[1]);
     engine.start();
-  }, [audio, engine]);
+  }, [audio, engine, loadPowers]);
 
   const startOnlineMatch = useCallback((asGuest: boolean) => {
     audio.unlock();
@@ -119,6 +145,7 @@ export default function App() {
     engine.replication = false;
     engine.playerNames = who;
     engine.onlineSide = asGuest ? 1 : 0;
+    loadPowers(network.rivalPower);
     engine.start('online', asGuest ? engine.homeWidth : network.sharedCourtWidth);
     if (asGuest) engine.replication = true;
     // Only the host broadcasts the shared start. The guest mirrors host state.
@@ -127,7 +154,7 @@ export default function App() {
     savedOnlineMatch.current = '';
     setSnapshot(engine.snapshot);
     if (!asGuest) setDialog(null);
-  }, [audio, engine, network]);
+  }, [audio, engine, loadPowers, network]);
 
   const openDialog = useCallback((type: 'help' | 'leaderboard' | 'mode' | 'online') => {
     if (document.fullscreenElement) void document.exitFullscreen().catch(() => {});
@@ -170,6 +197,7 @@ export default function App() {
     resumeAfterDialog.current = false;
     setDialog(null);
     engine.replication = false;
+    loadPowers(powersRef.current.picks[1]);
     engine.start(mode);
   };
 
@@ -221,6 +249,7 @@ export default function App() {
   }, [network]);
 
   const handleOnlineAction = useCallback(() => network.sendAction(), [network]);
+  const handleOnlinePower = useCallback(() => network.sendUsePower(), [network]);
   const skipTutorial = useCallback(() => engine.endPractice(), [engine]);
 
   const handleHostFrame = useCallback((hostEngine: GameEngine) => {
@@ -243,6 +272,9 @@ export default function App() {
         case 'action':
           if (engine.mode === 'online') engine.queueAction(1);
           break;
+        case 'use-power':
+          if (engine.mode === 'online') engine.usePower(1);
+          break;
         case 'start':
           if (network.info.role === 'guest') {
             setDialog(null);
@@ -254,7 +286,7 @@ export default function App() {
           break;
         case 'effect':
           audio.play(event.sound);
-          if (event.x !== undefined && event.y !== undefined) engine.impact(event.sound, event.x, event.y);
+          if (event.sound !== 'charged' && event.x !== undefined && event.y !== undefined) engine.impact(event.sound, event.x, event.y);
           if (event.sound === 'win') engine.remoteCelebrate();
           break;
         case 'pause':
@@ -321,7 +353,7 @@ export default function App() {
         {online ? <div className="online-match-note"><span className="control-label">ONLINE MATCH</span><span><Icon name="wifi" size={18} /> {onlineNames[0]} <b>vs</b> {onlineNames[1]} {networkInfo.latency !== null && <em>{networkInfo.latency}ms</em>}</span></div> : local ? <div className="local-match-note"><span className="control-label">LOCAL TWO-PLAYER</span><span><Icon name="keyboard" size={19} /> Same screen. Twice the fun.</span></div> : <div className="difficulty-control"><span className="control-label">PICK YOUR PACE</span><div className="difficulty-options" aria-label="AI difficulty">{difficulties.map((difficulty, index) => <button key={difficulty.id} className={snapshot.difficulty === difficulty.id ? 'selected' : ''} aria-pressed={snapshot.difficulty === difficulty.id} onClick={() => chooseDifficulty(difficulty.id)} title={difficulty.description}><DifficultyBars level={index + 1} />{difficulty.name}</button>)}</div></div>}
       </section>
 
-      <GameCourt engine={engine} snapshot={snapshot} blocked={dialog !== null} onStart={requestMatch} onInteract={interact} onLeaderboard={() => openDialog('leaderboard')} onChooseMode={() => openDialog('mode')} onNotice={showNotice} onlineRole={onlineRole ?? undefined} onlineNames={onlineNames} onlineLatency={networkInfo.latency} onOnlineInput={handleOnlineInput} onHostFrame={handleHostFrame} onOnlinePause={handleOnlinePause} onOnlineAction={handleOnlineAction} onTutorial={startTutorial} onSkipTutorial={skipTutorial} />
+      <GameCourt engine={engine} snapshot={snapshot} blocked={dialog !== null} onStart={requestMatch} onInteract={interact} onLeaderboard={() => openDialog('leaderboard')} onChooseMode={() => openDialog('mode')} onNotice={showNotice} onlineRole={onlineRole ?? undefined} onlineNames={onlineNames} onlineLatency={networkInfo.latency} onOnlineInput={handleOnlineInput} onHostFrame={handleHostFrame} onOnlinePause={handleOnlinePause} onOnlineAction={handleOnlineAction} onOnlinePower={handleOnlinePower} onTutorial={startTutorial} onSkipTutorial={skipTutorial} />
 
       <section className={`quick-guide ${local ? 'local-guide' : ''} ${online ? 'online-guide' : ''}`} aria-label="Quick game instructions">
         <div className="guide-intro"><Icon name={online ? 'wifi' : 'keyboard'} size={23} /><span>{online ? 'Same court. Different homes.' : 'Simple controls.'}<br /><strong>{online ? 'Played live over the internet.' : 'Endless one-more-rounds.'}</strong></span></div>
@@ -342,14 +374,15 @@ export default function App() {
       <span className="modal-eyebrow">A LITTLE FRIENDLY COMPETITION</span>
       <h2 id="mode-title">Who&apos;s on the <em>other side?</em></h2>
       <p className="modal-intro">{snapshot.phase === 'paused' ? 'Your match is paused. Pick a mode to start fresh, or close this menu to keep playing.' : 'Challenge the bot, share the couch, or connect with someone on another device.'}</p>
+      <PowerPicker on={powers.on} picks={powers.picks} onToggle={(on) => changePowers({ on })} onPick={pickPower} twoPlayers />
       <div className="mode-choices">
         <button className="mode-option" onClick={() => chooseMode('ai')} aria-label="Play against AI"><span className="mode-option-avatar"><MiniHead bot /></span><span className="mode-option-copy"><strong>Against AI</strong><small>One human. One clever bot. Three difficulty levels.</small></span><Icon name="arrow" size={20} /></button>
         <button className="mode-option two-player-option" onClick={() => chooseMode('local')} aria-label="Play two players"><span className="mode-option-avatar mode-option-duo"><MiniHead /><MiniHead bot /></span><span className="mode-option-copy"><strong>Two players</strong><small>Two humans. One device. Right beside you.</small></span><Icon name="arrow" size={20} /></button>
         <button className="mode-option online-option" onClick={openOnlineLobby} aria-label="Play online" disabled={online && networkInfo.status === 'connected'}><span className="mode-option-avatar online-mode-avatar"><Icon name="wifi" size={26} /><i>NEW</i></span><span className="mode-option-copy"><strong>{online && networkInfo.status === 'connected' ? 'Online match live' : 'Play online'}</strong><small>Another device, anywhere. Share a private friend code.</small></span><Icon name={online && networkInfo.status === 'connected' ? 'check' : 'arrow'} size={20} /></button>
       </div>
       <div className="mode-controls-guide" aria-label="Two-player keyboard controls">
-        <div><span>PLAYER 1 / GREEN</span><p><kbd>A</kbd><kbd>D</kbd><small>move</small></p><p><kbd>W</kbd><small>or</small><kbd className="space-key">space</kbd><small>jump</small></p><p><kbd>S</kbd><small>smash / dash / set</small></p></div>
-        <div><span>PLAYER 2 / CORAL</span><p><kbd><Icon name="left" size={13} /></kbd><kbd><Icon name="right" size={13} /></kbd><small>move</small></p><p><kbd><Icon name="up" size={13} /></kbd><small>jump</small></p><p><kbd><Icon name="down" size={13} /></kbd><small>smash / dash / set</small></p></div>
+        <div><span>PLAYER 1 / GREEN</span><p><kbd>A</kbd><kbd>D</kbd><small>move</small></p><p><kbd>W</kbd><small>or</small><kbd className="space-key">space</kbd><small>jump</small></p><p><kbd>S</kbd><small>smash / dash / set</small></p><p><kbd>E</kbd><small>power</small></p></div>
+        <div><span>PLAYER 2 / CORAL</span><p><kbd><Icon name="left" size={13} /></kbd><kbd><Icon name="right" size={13} /></kbd><small>move</small></p><p><kbd><Icon name="up" size={13} /></kbd><small>jump</small></p><p><kbd><Icon name="down" size={13} /></kbd><small>smash / dash / set</small></p><p><kbd>/</kbd><small>power</small></p></div>
       </div>
       <p className="mode-touch-note">On a touch screen? You each get your own controls. Landscape gives you a little more elbow room. Online play works on phones and computers through an encrypted peer-to-peer link.</p>
     </Modal>}
@@ -364,6 +397,7 @@ export default function App() {
       onClose={closeOnlineLobby}
       onLeave={() => network.leave()}
       onNotice={showNotice}
+      picker={<PowerPicker on={networkInfo.role === 'guest' || powers.on} picks={powers.picks} onToggle={networkInfo.role === 'guest' ? undefined : (on) => changePowers({ on })} onPick={pickPower} />}
     />}
 
     {dialog === 'help' && <Modal titleId="help-title" onClose={closeDialog} className="help-modal">
@@ -375,9 +409,10 @@ export default function App() {
         <div><span className="help-step">01</span><div><h3>Find your feet.</h3><p>{online ? 'The host plays the green side on the left; the guest plays coral on the right. Move with A/D or the arrow keys.' : local ? 'Player 1 is green, on the left: move with A/D. Player 2 is coral, on the right: move with Left/Right.' : 'Move under the ball. You\'re the green player on the left.'}</p></div><div className="key-group"><kbd>A</kbd><kbd>D</kbd><span> / </span><kbd><Icon name="left" size={13} /></kbd><kbd><Icon name="right" size={13} /></kbd></div></div>
         <div><span className="help-step">02</span><div><h3>Make some airtime.</h3><p>{local ? 'Player 1 jumps with W or Space; Player 2 jumps with Up. Your heads hit automatically. Jump for a punchier return.' : 'Your head hits automatically on contact. Jump for a punchier return; move into the ball to change its angle.'}</p></div><div className="key-group">{local ? <><kbd>W</kbd><span> / </span><kbd><Icon name="up" size={13} /></kbd></> : <><kbd className="space-key">space</kbd><span> / </span><kbd>W</kbd></>}</div></div>
         <div><span className="help-step">03</span><div><h3>One button. Three moves.</h3><p>In the air it smashes; press just before contact for a perfect hit. On the run it dashes, to save a low ball. Standing still it sets the ball up high.</p></div><div className="key-group"><kbd>S</kbd><span> / </span><kbd><Icon name="down" size={13} /></kbd></div></div>
-        <div><span className="help-step">04</span><div><h3>Own your half.</h3><p>Land the ball on your opponent&apos;s side to score. You get three touches to send it back; a fourth gives them the point. First to 11 wins, with a two-point lead.</p></div><Icon name="trophy" size={26} /></div>
+        <div><span className="help-step">04</span><div><h3>Charge your power.</h3><p>Every hit fills your meter, and smashes, perfect hits and saves fill it faster. When it is full, use it. Pick your power, or Classic without powers, from Change mode.</p></div><div className="key-group"><kbd>E</kbd></div></div>
+        <div><span className="help-step">05</span><div><h3>Own your half.</h3><p>Land the ball on your opponent&apos;s side to score. You get three touches to send it back; a fourth gives them the point. First to 11 wins, with a two-point lead.</p></div><Icon name="trophy" size={26} /></div>
       </div>
-      <div className="help-smallprint"><p><strong>On your phone?</strong> {local ? 'Use your own color-coded controls below the court. Both players can move and jump at the same time. Rotate to landscape for more room.' : online ? 'Use the touch controls below the court. Pause is shared, so both players get a breather.' : 'Use the left/right and Jump buttons below the court. You can hold move and jump together.'} The Smash button also dashes and sets.</p><p><strong>Need a minute?</strong> Press <kbd>P</kbd> or <kbd>esc</kbd> to pause. {online ? 'Online pauses are synced with your friend.' : 'Press R for an instant restart.'} Use Change mode to choose a different opponent.</p></div>
+      <div className="help-smallprint"><p><strong>On your phone?</strong> {local ? 'Use your own color-coded controls below the court. Both players can move and jump at the same time. Rotate to landscape for more room.' : online ? 'Use the touch controls below the court. Pause is shared, so both players get a breather.' : 'Use the left/right and Jump buttons below the court. You can hold move and jump together.'} The Smash button also dashes and sets. Power lights up when your meter is full.</p><p><strong>Need a minute?</strong> Press <kbd>P</kbd> or <kbd>esc</kbd> to pause. {online ? 'Online pauses are synced with your friend.' : 'Press R for an instant restart.'} Use Change mode to choose a different opponent.</p></div>
       <div className="fair-play-note"><Icon name="check" size={18} /><p><strong>Same court. Same rules.</strong> {online ? 'The host runs one authoritative physics simulation. The guest sends only controls, so neither side can invent a score. The host can start a rematch when either player asks.' : local ? 'No bot. No advantages. Both players have exactly the same speed, jump, and heading power.' : 'The bot has your speed, jump, and heading power. Higher difficulty makes it think faster, not bend physics.'}</p></div>
       <button className="primary-button modal-cta" onClick={playFromDialog}>{snapshot.phase === 'ready' || snapshot.phase === 'over' ? 'Got it. Let\'s play.' : 'Back to the court'}<Icon name="arrow" size={19} /></button>
     </Modal>}

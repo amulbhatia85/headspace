@@ -1,9 +1,12 @@
+import { CHARGE, isPowerId, POWER_IDS, POWER_RULES, POWERS, type PowerId } from './powers';
+
 export type Difficulty = 'chill' | 'rally' | 'ace';
 export type MatchMode = 'ai' | 'local' | 'online';
 export type Phase = 'ready' | 'countdown' | 'playing' | 'point' | 'paused' | 'over';
 export type Side = 0 | 1;
 export type Sound = 'head' | 'wall' | 'jump' | 'point' | 'win' | 'lose' | 'count'
-  | 'smash' | 'perfect' | 'set' | 'dash' | 'save' | 'fault';
+  | 'smash' | 'perfect' | 'set' | 'dash' | 'save' | 'fault'
+  | 'charged' | 'frozen' | 'dodge' | 'shatter' | 'block' | 'burn' | PowerId;
 export type HitKind = 'head' | 'smash' | 'perfect' | 'set' | 'save';
 
 export const PHYSICS = {
@@ -33,12 +36,12 @@ export const PHYSICS = {
   dashCooldown: 0.9,
 } as const;
 
-export const LESSONS = 5;
+export const LESSONS = 6;
 
 const LEVELS = {
-  chill: { reaction: 0.27, error: 62, anticipation: 0.11, jumpChance: 0.52, smash: 0.12, set: 0, dash: 0.08 },
-  rally: { reaction: 0.13, error: 27, anticipation: 0.18, jumpChance: 0.86, smash: 0.34, set: 0.1, dash: 0.35 },
-  ace: { reaction: 0.065, error: 7, anticipation: 0.24, jumpChance: 0.98, smash: 0.62, set: 0.22, dash: 0.75 },
+  chill: { reaction: 0.27, error: 62, anticipation: 0.11, jumpChance: 0.52, smash: 0.12, set: 0, dash: 0.08, power: 0.12, dodge: 0.2 },
+  rally: { reaction: 0.13, error: 27, anticipation: 0.18, jumpChance: 0.86, smash: 0.34, set: 0.1, dash: 0.35, power: 0.35, dodge: 0.5 },
+  ace: { reaction: 0.065, error: 7, anticipation: 0.24, jumpChance: 0.98, smash: 0.62, set: 0.22, dash: 0.75, power: 0.7, dodge: 0.85 },
 };
 
 // Phones play on a narrower court. Both online players must share one width.
@@ -51,6 +54,12 @@ export interface Ball {
   vy: number;
   angle: number;
   spin: number;
+  // Horizontal force applied once the ball is over the target side.
+  curve?: number;
+  // The half where low gravity is active.
+  float?: Side | null;
+  // A hit that breaks shields and giants until someone touches the ball.
+  mark?: 'perfect' | 'fire' | null;
 }
 
 export interface Player {
@@ -69,6 +78,12 @@ export interface Player {
   dash: number;
   dashDirection: number;
   dashCooldown: number;
+  meter: number;
+  armed: number;
+  giant: number;
+  shield: number;
+  frozen: number;
+  stun: number;
 }
 
 export interface Ring { x: number; y: number; life: number; maxLife: number; size: number; color: string }
@@ -103,6 +118,9 @@ export interface Snapshot {
   matchPoint: Side | null;
   practice: number | null;
   practiceDone: boolean;
+  powersOn: boolean;
+  powers: [PowerId, PowerId];
+  meters: [number, number];
 }
 
 export interface MatchResult {
@@ -118,6 +136,7 @@ export interface MatchResult {
 export interface RemotePlayerState {
   x: number; y: number; vx: number; vy: number; grounded: boolean; squash: number;
   smash: number; set: number; dash: number; dashCooldown: number;
+  meter: number; armed: number; giant: number; shield: number; frozen: number; stun: number;
 }
 
 export interface RemoteState {
@@ -136,7 +155,12 @@ export interface RemoteState {
   touches: number;
   touchSide: Side | null;
   fault: boolean;
-  ball: { x: number; y: number; vx: number; vy: number; angle: number; spin: number };
+  powersOn: boolean;
+  powers: [PowerId, PowerId];
+  floating: number;
+  floatSide: Side;
+  wave: { x: number; side: Side } | null;
+  ball: { x: number; y: number; vx: number; vy: number; angle: number; spin: number; curve: number; mark: 'perfect' | 'fire' | null };
   players: [RemotePlayerState, RemotePlayerState];
 }
 
@@ -153,7 +177,18 @@ const approach = (value: number, target: number, amount: number) =>
 // Prediction and live play share this exact integrator and collision solver.
 // At 240 Hz, even the fastest ball moves less than 4 pixels per step.
 export function integrateBall(ball: Ball, width: number, dt: number, impact?: (x: number, y: number) => void) {
-  ball.vy += PHYSICS.gravity * dt;
+  ball.vy += ballGravity(ball, width) * dt;
+  const heading = Math.sign(ball.vx);
+  if ((ball.curve || ball.mark === 'fire') && (ball.x - width / 2) * heading > 26) {
+    // Past the wall, a fire ball dives. A curve ball brakes and drops, or
+    // lifts and runs deep, but never comes back.
+    if (ball.mark === 'fire') ball.vy += POWER_RULES.fireDive * dt;
+    if (ball.curve) {
+      const short = ball.curve * heading < 0;
+      ball.vy += (short ? POWER_RULES.curveDrop : -POWER_RULES.curveLift) * dt;
+      if (short && ball.vx * heading > 60) ball.vx += ball.curve * dt;
+    }
+  }
   ball.vx *= Math.exp(-0.018 * dt);
   const speed = Math.hypot(ball.vx, ball.vy);
   if (speed > PHYSICS.maxBallSpeed) {
@@ -167,11 +202,14 @@ export function integrateBall(ball: Ball, width: number, dt: number, impact?: (x
   const r = PHYSICS.ballRadius;
   if (ball.x < r + PHYSICS.sideWall) {
     ball.x = r + PHYSICS.sideWall;
-    ball.vx = Math.abs(ball.vx) * 0.82;
+    // A deep curve ball dies against the back glass.
+    ball.vx = Math.abs(ball.vx) * (ball.curve ? 0.15 : 0.82);
+    ball.curve = 0;
     impact?.(ball.x - r, ball.y);
   } else if (ball.x > width - r - PHYSICS.sideWall) {
     ball.x = width - r - PHYSICS.sideWall;
-    ball.vx = -Math.abs(ball.vx) * 0.82;
+    ball.vx = -Math.abs(ball.vx) * (ball.curve ? 0.15 : 0.82);
+    ball.curve = 0;
     impact?.(ball.x + r, ball.y);
   }
   if (ball.y < r + 8) {
@@ -219,6 +257,12 @@ export function integrateBall(ball: Ball, width: number, dt: number, impact?: (x
   }
 }
 
+// In low gravity the ball hangs as it falls, but leaves at its usual pace.
+export function ballGravity(ball: Ball, width: number) {
+  const side = ball.x < width / 2 ? 0 : 1;
+  return PHYSICS.gravity * (ball.float === side && ball.vy > 0 ? POWER_RULES.gravityScale : 1);
+}
+
 export function predictLanding(ball: Ball, width: number) {
   const forecast = { ...ball };
   const contactY = PHYSICS.standingY - PHYSICS.headRadius - PHYSICS.ballRadius;
@@ -253,6 +297,12 @@ export class GameEngine {
   touchSide: Side | null = null;
   fault = false;
   timeScale = 1;
+  // Off means Classic: the same game without a power meter.
+  powersOn = false;
+  powers: [PowerId, PowerId] = ['fire', 'freeze'];
+  floating = 0;
+  floatSide: Side = 0;
+  wave: { x: number; side: Side } | null = null;
   practice: { lesson: number; done: number; wait: number; spawnX: number } | null = null;
   rally = 0;
   bestRally = 0;
@@ -265,7 +315,7 @@ export class GameEngine {
   feedback = '';
   feedbackLife = 0;
   onChange?: (snapshot: Snapshot) => void;
-  onSound?: (sound: Sound) => void;
+  onSound?: (sound: Sound, x?: number, y?: number) => void;
   onFinish?: (result: MatchResult) => void;
   onPracticeDone?: (completed: boolean) => void;
 
@@ -276,6 +326,7 @@ export class GameEngine {
   private aiDirection = 0;
   private aiJumpTime = 0;
   private aiSmashLead = 0;
+  private aiDodged = false;
   private freeze = 0;
   private actionBuffers: [number, number] = [0, 0];
   private trailClock = 0;
@@ -306,6 +357,7 @@ export class GameEngine {
       side, x: this.width * (side === 0 ? 0.235 : 0.765), y: PHYSICS.standingY,
       vx: 0, vy: 0, grounded: true, hitCooldown: 0, squash: 0,
       smash: 0, smashLock: 0, set: 0, dash: 0, dashDirection: 0, dashCooldown: 0,
+      meter: 0, armed: 0, giant: 0, shield: 0, frozen: 0, stun: 0,
     };
   }
 
@@ -317,8 +369,16 @@ export class GameEngine {
       winner: this.winner, pointWinner: this.pointWinner, server: this.server,
       fault: this.fault, matchPoint: this.matchPoint,
       practice: this.practice?.lesson ?? null, practiceDone: (this.practice?.done ?? 0) > 0,
+      powersOn: this.powersActive, powers: [this.powerOf(0), this.powerOf(1)],
+      meters: [Math.round(this.players[0].meter), Math.round(this.players[1].meter)],
     };
   }
+
+  get powersActive() { return this.practice ? this.practice.lesson === 5 : this.powersOn; }
+
+  powerOf(side: Side): PowerId { return this.practice ? 'fire' : this.powers[side]; }
+
+  headRadius(player: Player) { return PHYSICS.headRadius * (player.giant > 0 ? POWER_RULES.giantScale : 1); }
 
   // The side that wins the match with its next point, if there is one.
   get matchPoint(): Side | null {
@@ -354,6 +414,8 @@ export class GameEngine {
     this.feedback = '';
     this.feedbackLife = 0;
     this.clearControls();
+    for (const player of this.players) { player.meter = 0; player.armed = 0; }
+    if (mode === 'ai' && this.powersOn) this.powers[1] = POWER_IDS[Math.floor(Math.random() * POWER_IDS.length)];
     this.prepareServe();
     this.phase = 'countdown';
     this.phaseClock = 1.5;
@@ -382,11 +444,13 @@ export class GameEngine {
 
   private setupLesson(lesson: number) {
     const player = this.players[0];
-    const spawns = [0.4, 0.27, 0.27, 0.3, 0.4];
+    const spawns = [0.4, 0.27, 0.27, 0.3, 0.4, 0.27];
     const spawnX = this.width * spawns[lesson];
     if (lesson === 0 || lesson === 4) {
       Object.assign(player, this.makePlayer(0), { x: lesson === 0 ? this.width * 0.16 : spawnX - Math.min(270, this.width * 0.29) });
     }
+    for (const each of this.players) Object.assign(each, { armed: 0, meter: 0 });
+    if (lesson === 5) player.meter = 100;
     this.practice = { lesson, done: 0, wait: lesson === 0 ? Infinity : 0.9, spawnX };
     this.ball = { x: spawnX, y: lesson === 3 ? 90 : lesson === 4 ? 205 : 165, vx: 0, vy: 0, angle: 0, spin: 1 };
     this.trail = [];
@@ -399,6 +463,7 @@ export class GameEngine {
     if (!this.practice) return;
     this.practice = null;
     this.clearEffects();
+    for (const player of this.players) { player.meter = 0; player.armed = 0; }
     this.prepareServe();
     this.clearControls();
     this.phase = 'ready';
@@ -431,7 +496,14 @@ export class GameEngine {
   }
 
   private prepareServe() {
+    // Charge carries over between points. A power that was armed but never
+    // used is mostly refunded.
+    const meters = this.players.map((player) => Math.min(100, player.meter + (player.armed > 0 ? POWER_RULES.refund : 0)));
     this.players = [this.makePlayer(0), this.makePlayer(1)];
+    this.players.forEach((player, side) => { player.meter = meters[side]; });
+    this.floating = 0;
+    this.wave = null;
+    this.aiDodged = false;
     this.ball = {
       x: this.players[this.server].x, y: 166,
       vx: this.server === 0 ? 22 : -22, vy: 0, angle: 0, spin: 1.5,
@@ -454,10 +526,77 @@ export class GameEngine {
     this.actionBuffers = [0, 0];
   }
 
-  queueJump(side: Side = 0) { this.jumpBuffers[side] = 0.14; }
+  queueJump(side: Side = 0) {
+    this.jumpBuffers[side] = 0.14;
+    this.struggle(side);
+  }
+
+  // Tapping any move while frozen cracks the ice sooner.
+  private struggle(side: Side) {
+    const player = this.players[side];
+    if (player.frozen > 0) player.frozen = Math.max(0.01, player.frozen - POWER_RULES.thaw);
+  }
 
   // One button, three moves: smash in the air, dash while running, set while still.
-  queueAction(side: Side = 0) { this.actionBuffers[side] = 0.1; }
+  queueAction(side: Side = 0) {
+    this.actionBuffers[side] = 0.1;
+    this.struggle(side);
+  }
+
+  usePower(side: Side = 0) {
+    const player = this.players[side];
+    if (this.phase !== 'playing' || !this.powersActive || player.meter < 100 || player.frozen > 0) return false;
+    const power = this.powerOf(side);
+    player.meter = 0;
+    switch (power) {
+      case 'fire':
+      case 'curve': player.armed = POWER_RULES.armedTime; break;
+      case 'freeze': this.wave = { x: player.x, side }; this.aiDodged = false; break;
+      case 'giant': player.giant = POWER_RULES.giantTime; break;
+      case 'shield': player.shield = POWER_RULES.shieldTime; break;
+      case 'gravity': this.floating = POWER_RULES.gravityTime; this.floatSide = side; break;
+    }
+    this.impact(power, player.x, player.y, side);
+    this.onSound?.(power, player.x, player.y);
+    this.emit();
+    return true;
+  }
+
+  private charge(side: Side, amount: number) {
+    const player = this.players[side];
+    if (!this.powersActive || this.practice || player.meter >= 100) return;
+    if (player.armed > 0 || player.giant > 0 || player.shield > 0 || (this.floating > 0 && this.floatSide === side)) return;
+    player.meter = Math.min(100, player.meter + amount);
+    if (player.meter >= 100) this.onSound?.('charged', player.x, player.y);
+  }
+
+  private stepPowers(dt: number) {
+    for (const player of this.players) {
+      player.giant = Math.max(0, player.giant - dt);
+      player.shield = Math.max(0, player.shield - dt);
+      player.frozen = Math.max(0, player.frozen - dt);
+      player.stun = Math.max(0, player.stun - dt);
+      if (player.armed > 0) {
+        player.armed = Math.max(0, player.armed - dt);
+        if (player.armed === 0) { player.meter = this.practice ? 100 : POWER_RULES.refund; this.emit(); }
+      }
+    }
+    this.floating = Math.max(0, this.floating - dt);
+    this.ball.float = this.floating > 0 ? this.floatSide : null;
+    if (!this.wave) return;
+    const { side } = this.wave;
+    const target = this.players[side === 0 ? 1 : 0];
+    const direction = side === 0 ? 1 : -1;
+    const before = this.wave.x;
+    this.wave.x += direction * POWER_RULES.waveSpeed * dt;
+    if ((before - target.x) * direction < 0 && (this.wave.x - target.x) * direction >= 0) {
+      const caught = target.y > PHYSICS.standingY - 26;
+      if (caught) { target.frozen = POWER_RULES.frozenTime; target.dash = 0; }
+      this.impact(caught ? 'frozen' : 'dodge', target.x, target.y, target.side);
+      this.onSound?.(caught ? 'frozen' : 'dodge', target.x, target.y);
+      if (caught) this.wave = null;
+    } else if (this.wave.x < 0 || this.wave.x > this.width) this.wave = null;
+  }
 
   pause() {
     if (!['playing', 'countdown', 'point'].includes(this.phase)) return;
@@ -553,6 +692,7 @@ export class GameEngine {
       this.lastSecond = Math.floor(this.seconds);
       this.emit();
     }
+    this.stepPowers(dt);
     this.moveControlledPlayer(0, this.controls, dt);
     if (this.mode !== 'ai') {
       this.moveControlledPlayer(1, this.secondControls, dt);
@@ -592,7 +732,24 @@ export class GameEngine {
         else this.setupLesson(this.practice.lesson);
         return;
       }
-      this.awardPoint(this.ball.x < this.width / 2 ? 1 : 0);
+      const defender: Side = this.ball.x < this.width / 2 ? 0 : 1;
+      const guard = this.players[defender];
+      if (guard.shield > 0) {
+        const broken = !!this.ball.mark;
+        guard.shield = broken ? 0 : Math.max(0, guard.shield - POWER_RULES.shieldCost);
+        this.impact(broken ? 'shatter' : 'block', this.ball.x, PHYSICS.floor - 20, defender);
+        this.onSound?.(broken ? 'shatter' : 'block', this.ball.x, PHYSICS.floor - 20);
+        if (!broken) {
+          // Bounce high over the owner's half, with a fresh set of touches.
+          this.ball.vy = -620;
+          this.ball.vx = clamp((guard.x - this.ball.x) * 0.5, -110, 110);
+          this.ball.curve = 0;
+          this.touches = 0;
+          this.emit();
+          return;
+        }
+      }
+      this.awardPoint(defender === 0 ? 1 : 0);
     }
   }
 
@@ -610,6 +767,7 @@ export class GameEngine {
 
   // Shared by humans and the AI, so neither has a move the other lacks.
   private act(player: Player, direction: number) {
+    if (player.frozen > 0 || player.stun > 0) return false;
     if (!player.grounded) {
       if (player.smashLock > 0) return false;
       player.smash = PHYSICS.smashWindow;
@@ -632,6 +790,11 @@ export class GameEngine {
   // Both humans and the AI use identical movement and contact rules.
   private movePlayer(player: Player, direction: number, jump: boolean, dt: number) {
     player.hitCooldown = Math.max(0, player.hitCooldown - dt);
+    const floating = this.floating > 0 && this.floatSide === player.side;
+    if (player.stun > 0) { direction = 0; jump = false; }
+    if (player.frozen > 0) { direction *= 0.22; jump = false; }
+    if (player.giant > 0) direction *= POWER_RULES.giantSpeed;
+    if (floating) direction *= POWER_RULES.gravitySpeed;
     player.squash = approach(player.squash, 0, dt * 4);
     player.smash = Math.max(0, player.smash - dt);
     player.smashLock = Math.max(0, player.smashLock - dt);
@@ -644,17 +807,18 @@ export class GameEngine {
     if (jump && player.grounded) {
       player.dash = 0;
       player.vx = clamp(player.vx, -PHYSICS.speed, PHYSICS.speed);
-      player.vy = -PHYSICS.jump;
+      player.vy = -PHYSICS.jump * (floating ? 1.1 : 1);
       player.grounded = false;
       player.squash = -0.6;
       this.burst(player.x, PHYSICS.floor, '#f7e8cc', 5, 58);
       if (player.side === 0 || this.mode !== 'ai') this.onSound?.('jump');
     }
-    player.vy += PHYSICS.gravity * dt;
+    player.vy += PHYSICS.gravity * (floating && player.vy < 0 ? POWER_RULES.gravityScale : 1) * dt;
     player.x += player.vx * dt;
     player.y += player.vy * dt;
-    const minX = player.side === 0 ? 43 : this.width / 2 + 45;
-    const maxX = player.side === 0 ? this.width / 2 - 45 : this.width - 43;
+    const reach = this.headRadius(player);
+    const minX = player.side === 0 ? 14 + reach : this.width / 2 + 16 + reach;
+    const maxX = player.side === 0 ? this.width / 2 - 16 - reach : this.width - 14 - reach;
     const boundedX = clamp(player.x, minX, maxX);
     if (boundedX !== player.x) player.vx = 0;
     player.x = boundedX;
@@ -671,6 +835,10 @@ export class GameEngine {
 
   private updateAI(dt: number) {
     const bot = this.players[1];
+    if (this.wave?.side === 0 && !this.aiDodged && bot.x - this.wave.x < 150) {
+      this.aiDodged = true;
+      if (Math.random() < LEVELS[this.difficulty].dodge) this.aiJumpTime = 0.12;
+    }
     if (!bot.grounded && this.aiSmashLead > 0) {
       const dx = this.ball.x - bot.x;
       const dy = this.ball.y - bot.y;
@@ -687,7 +855,8 @@ export class GameEngine {
     const settings = LEVELS[this.difficulty];
     this.aiClock = settings.reaction;
     const player = this.players[1];
-    const landing = predictLanding(this.ball, this.width);
+    // Only a strong bot reads the bend of a curve ball early.
+    const landing = predictLanding(this.difficulty === 'ace' ? this.ball : { ...this.ball, curve: 0 }, this.width);
     const ownSide = landing.x > this.width / 2 + 22;
     const error = (Math.random() - 0.5) * settings.error * 2;
     const target = ownSide
@@ -696,6 +865,7 @@ export class GameEngine {
     const delta = target - player.x;
     this.aiDirection = Math.abs(delta) > 12 ? Math.sign(delta) : 0;
 
+    if (this.powersOn && player.meter >= 100 && this.wantsPower(ownSide, landing.time, Math.abs(delta)) && Math.random() < settings.power) this.usePower(1);
     if (player.set > 0) return;
     if (player.grounded && ownSide && this.ball.vy > 0) {
       // Out of running range: spend the dash. Easy ball: set it for a smash.
@@ -716,12 +886,25 @@ export class GameEngine {
     }
   }
 
+  private wantsPower(ownSide: boolean, time: number, gap: number) {
+    switch (this.powers[1]) {
+      case 'fire':
+      case 'curve': return ownSide && time > 0.25;
+      case 'freeze': return !ownSide && time < 1 && this.players[0].grounded;
+      case 'giant': return ownSide && gap > 40;
+      case 'shield': return ownSide && ((gap > 25 && time < 1) || !!this.ball.mark);
+      case 'gravity': return ownSide && time > 0.4;
+    }
+  }
+
   private collideHead(player: Player) {
+    // A smash just struck must not clip the head that struck it.
+    if (player.hitCooldown > 0 && this.touchSide === player.side && Math.abs(this.ball.vx) > 450) return;
     const dx = this.ball.x - player.x;
     const dy = this.ball.y - player.y;
     const distance = Math.hypot(dx, dy);
     // A dash dives at the ball, so it reaches slightly further.
-    const radius = PHYSICS.headRadius + PHYSICS.ballRadius + (player.dash > 0 ? 12 : 0);
+    const radius = this.headRadius(player) + PHYSICS.ballRadius + (player.dash > 0 ? 12 : 0);
     if (distance >= radius) return;
     const nx = distance > 0.001 ? dx / distance : 0;
     const ny = distance > 0.001 ? dy / distance : -1;
@@ -744,17 +927,41 @@ export class GameEngine {
       return;
     }
     const airborne = !player.grounded;
-    const kind: HitKind = airborne && player.smash > 0
+    const floating = this.floating > 0 && this.floatSide === player.side;
+    const kind: HitKind = airborne && floating ? 'perfect' : airborne && player.smash > 0
       ? (player.smash > PHYSICS.smashWindow - PHYSICS.perfectWindow ? 'perfect' : 'smash')
       : player.dash > 0 ? 'save' : player.set > 0 && !airborne ? 'set' : 'head';
     player.smash = 0;
     player.set = 0;
+    const incoming = this.ball.mark ?? null;
+    this.ball.mark = null;
+    this.ball.curve = 0;
+    if (incoming && player.giant > 0) {
+      player.giant = 0;
+      this.impact('shatter', player.x, player.y - 30, player.side);
+      this.onSound?.('shatter', player.x, player.y - 30);
+    }
+    const burned = incoming === 'fire' && kind === 'head';
+    const unleash = player.armed > 0 && kind !== 'set' && !burned && player.frozen <= 0 ? this.powerOf(player.side) : null;
+    if (unleash) player.armed = 0;
 
     // A header is a powered physical contact, not a remote hit. The same
     // impulse model rewards momentum and jumping on either side of the wall.
     const direction = player.side === 0 ? 1 : -1;
     const toNet = Math.abs(this.width / 2 - player.x);
-    if (kind === 'smash' || kind === 'perfect') this.smashBall(direction, kind === 'perfect');
+    if (burned) {
+      // A plain header cannot hold a fire ball: it pops up and the player slides.
+      this.ball.vx = -direction * 190;
+      this.ball.vy = -340;
+      player.stun = 0.55;
+      player.vx = -direction * 300;
+    } else if (player.frozen > 0) {
+      // Frozen players can only bump the ball straight up.
+      this.ball.vx = direction * 12;
+      this.ball.vy = -340;
+    } else if (unleash === 'fire') this.smashBall(direction, true, POWER_RULES.fireSpeed);
+    else if (unleash === 'curve') this.smashBall(direction, false, POWER_RULES.curveSpeed);
+    else if (kind === 'smash' || kind === 'perfect') this.smashBall(direction, kind === 'perfect', floating ? POWER_RULES.fireSpeed : undefined);
     else if (kind === 'set') {
       this.ball.vx = toNet > 130 ? direction * 45 : -direction * 15;
       this.ball.vy = -640;
@@ -767,16 +974,28 @@ export class GameEngine {
       this.ball.vx = direction * returnSpeed * 0.95 + this.ball.vx * 0.12 + player.vx * 0.25 + nx * 65;
       this.ball.vy = -Math.max(515, Math.min(650, Math.abs(incomingY) * 0.55 + 345 + jumpBoost));
     }
+    if (unleash === 'curve') {
+      const forward = (player.side === 0 ? this.controls.right : this.mode === 'ai' ? Math.random() < 0.4 : this.secondControls.left);
+      this.ball.curve = (forward ? 1 : -1) * direction * POWER_RULES.curveForce;
+    }
+    if (Math.abs(this.ball.vx) > 100) {
+      if (unleash === 'fire' || (floating && kind === 'perfect')) this.ball.mark = 'fire';
+      else if (kind === 'perfect' && player.frozen <= 0) this.ball.mark = 'perfect';
+    }
     this.ball.spin = (this.ball.vx - player.vx) * 0.018;
     player.hitCooldown = 0.18;
     player.squash = 1;
     this.rally += 1;
     this.bestRally = Math.max(this.bestRally, this.rally);
-    this.impact(kind, this.ball.x, this.ball.y, player.side);
+    this.charge(player.side, CHARGE[kind]);
+    if (burned) { this.impact('burn', this.ball.x, this.ball.y, player.side); this.onSound?.('burn'); }
+    else this.impact(unleash === 'fire' ? 'perfect' : kind, this.ball.x, this.ball.y, player.side);
     if (airborne && kind === 'head') this.shake = Math.max(this.shake, 4.3);
     this.freeze = kind === 'perfect' ? 0.11 : kind === 'smash' ? 0.06 : kind === 'save' ? 0.045 : 0;
-    this.onSound?.(kind);
+    if (unleash === 'fire') this.freeze = 0.12;
+    if (!burned) this.onSound?.(unleash === 'fire' ? 'perfect' : kind);
     if (this.practice) {
+      if (unleash) this.completeLesson(5);
       if (airborne) this.completeLesson(1);
       if (kind === 'set') this.completeLesson(2);
       if (kind === 'smash' || kind === 'perfect') this.completeLesson(3);
@@ -790,18 +1009,37 @@ export class GameEngine {
   }
 
   // Drive the ball as flat as it can go while still clearing the central wall.
-  private smashBall(direction: number, perfect: boolean) {
-    const speed = perfect ? PHYSICS.perfectSpeed : PHYSICS.smashSpeed;
+  private smashBall(direction: number, perfect: boolean, top: number = perfect ? PHYSICS.perfectSpeed : PHYSICS.smashSpeed) {
+    const { gravity } = PHYSICS;
     const clearance = PHYSICS.wallTop - PHYSICS.ballRadius - (perfect ? 12 : 26);
-    const time = Math.max(0.05, Math.abs(this.width / 2 + direction * 20 - this.ball.x) / speed);
-    const flat = (clearance - this.ball.y - 0.5 * PHYSICS.gravity * time * time) / time;
+    let speed = top;
+    let flat = 0;
+    // From low and close to the wall, ease off until the ball can clear it.
+    const center = this.width / 2;
+    for (; speed > 150; speed *= 0.92) {
+      // The ball has to be high enough at both edges of the wall.
+      flat = Math.min(...[-26, 20].map((edge) => {
+        const time = Math.max(0.02, (center + direction * edge - this.ball.x) * direction / speed);
+        return (clearance - this.ball.y - 0.5 * gravity * time * time) / time;
+      }));
+      // Stay under the ball's top speed, or the clamp would flatten the arc.
+      if (flat >= -560 && (flat > 0 || Math.hypot(speed, flat) < PHYSICS.maxBallSpeed - 8)) break;
+    }
+    if (flat < -560) {
+      // Too low beside the wall to clear it, so pop it up for another touch.
+      this.ball.vx = -direction * 40;
+      this.ball.vy = -560;
+      this.ball.mark = null;
+      return;
+    }
     this.ball.vx = direction * speed;
-    this.ball.vy = clamp(flat, -560, perfect ? 300 : 180);
+    this.ball.vy = clamp(flat, -560, perfect ? (top > PHYSICS.perfectSpeed ? 460 : 300) : 180);
   }
 
   private awardPoint(side: Side, fault = false) {
     this.score[side] += 1;
     this.fault = fault;
+    this.charge(side === 0 ? 1 : 0, CHARGE.conceded);
     this.pointWinner = side;
     this.phase = 'point';
     this.phaseClock = 1.45;
@@ -833,6 +1071,12 @@ export class GameEngine {
     this.touches = state.touches;
     this.touchSide = state.touchSide;
     this.fault = state.fault;
+    this.powersOn = state.powersOn;
+    this.powers = [...state.powers];
+    this.floating = state.floating;
+    this.floatSide = state.floatSide;
+    this.wave = state.wave ? { ...state.wave } : null;
+    state.players.forEach((player, side) => { this.players[side].meter = player.meter; });
     if (firstFrame || state.phase === 'countdown') {
       this.ball = { ...state.ball };
       this.players = state.players.map((player, index) => ({
@@ -869,6 +1113,21 @@ export class GameEngine {
         this.crowd = 1;
         break;
       case 'win': this.crowd = 1; break;
+      case 'frozen': hit(4, 10, 120, 0.5); this.burst(x, y, '#a9dcf0', 22, 200); this.popup(x, y - 48, 'FROZEN!', '#2f7fa8', true); break;
+      case 'dodge': this.crowd = Math.max(this.crowd, 0.7); this.popup(x, y - 48, 'DODGED!', '#3f6b4a', true); break;
+      case 'shatter': hit(8, 10, 180, 1); this.burst(x, y, '#bfeee6', 26, 290); this.popup(x, y - 34, 'SHATTERED!', '#b4523a', true); break;
+      case 'block': hit(5, 8, 120, 0.9); this.ring(x, y, 90, '#4fb8ae'); this.popup(x, y - 34, 'BLOCKED!', '#23857f', true); break;
+      case 'burn': hit(7, 8, 140, 0.6); this.burst(x, y, '#f0803c', 22, 240); this.popup(x, y - 40, 'TOO HOT!', '#c2431f', true); break;
+      default:
+        if (isPowerId(sound)) {
+          const { name, color: tint } = POWERS[sound];
+          this.shake = Math.max(this.shake, 5);
+          this.crowd = 1;
+          this.ring(x, y, 80, tint);
+          this.ring(x, y, 130, tint);
+          this.burst(x, y, tint, 22, 220);
+          this.popup(x, y - 66, `${name.toUpperCase()}!`, tint, true);
+        }
     }
   }
 
@@ -878,6 +1137,8 @@ export class GameEngine {
   }
 
   private popup(x: number, y: number, text: string, color: string, big = false) {
+    // A new callout replaces any it would cover.
+    this.popups = this.popups.filter((old) => Math.abs(old.x - x) > 130 || Math.abs(old.y - y) > 44);
     this.popups.push({ x: clamp(x, 80, this.width - 80), y: Math.max(130, y), life: 0.9, text, color, big });
     if (this.popups.length > 4) this.popups.shift();
   }
@@ -901,6 +1162,11 @@ export class GameEngine {
       player.dash = next.dash;
       player.dashDirection = Math.sign(next.vx);
       player.dashCooldown = next.dashCooldown;
+      player.armed = next.armed;
+      player.giant = next.giant;
+      player.shield = next.shield;
+      player.frozen = next.frozen;
+      player.stun = next.stun;
     }
     const ball = this.ball;
     ball.x += (target.ball.x - ball.x) * smoothing;
@@ -909,6 +1175,9 @@ export class GameEngine {
     ball.vy = target.ball.vy;
     ball.angle = target.ball.angle;
     ball.spin = target.ball.spin;
+    ball.curve = target.ball.curve;
+    ball.mark = target.ball.mark;
+    if (this.wave) this.wave.x += (this.wave.side === 0 ? 1 : -1) * POWER_RULES.waveSpeed * dt;
     if (this.phase === 'playing' && Math.hypot(ball.vx, ball.vy) > 80) {
       this.trailClock += dt;
       if (this.trailClock >= 0.024) {
