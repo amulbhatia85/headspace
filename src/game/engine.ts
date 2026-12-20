@@ -6,7 +6,7 @@ export type Difficulty = 'chill' | 'rally' | 'ace';
 export type MatchMode = 'ai' | 'local' | 'online';
 export type Phase = 'ready' | 'countdown' | 'playing' | 'point' | 'paused' | 'over';
 export type Side = 0 | 1;
-export type Sound = 'head' | 'wall' | 'jump' | 'point' | 'win' | 'lose' | 'count'
+export type Sound = 'head' | 'net' | 'jump' | 'point' | 'win' | 'lose' | 'count'
   | 'smash' | 'perfect' | 'set' | 'dash' | 'save' | 'fault'
   | 'charged' | 'frozen' | 'dodge' | 'shatter' | 'block' | 'burn' | PowerId;
 export type HitKind = 'head' | 'smash' | 'perfect' | 'set' | 'save';
@@ -18,14 +18,14 @@ export const PHYSICS = {
   headRadius: 29,
   ballRadius: 16,
   standingY: 389,
-  wallTop: 322,
-  wallWidth: 16,
+  netTop: 322,
+  netWidth: 16,
   speed: 325,
   acceleration: 2300,
   jump: 445,
   maxBallSpeed: 920,
   step: 1 / 240,
-  sideWall: 5,
+  sideNet: 5,
   maxTouches: 3,
   smashWindow: 0.28,
   perfectWindow: 0.1,
@@ -186,7 +186,7 @@ export function integrateBall(ball: Ball, width: number, dt: number, impact?: (x
   ball.vy += ballGravity(ball, width) * dt;
   const heading = Math.sign(ball.vx);
   if ((ball.curve || ball.mark === 'fire') && (ball.x - width / 2) * heading > 26) {
-    // Past the wall, a fire ball dives. A curve ball brakes and drops, or
+    // Past the net, a fire ball dives. A curve ball brakes and drops, or
     // lifts and runs deep, but never comes back.
     if (ball.mark === 'fire') ball.vy += POWER_RULES.fireDive * dt;
     if (ball.curve) {
@@ -206,14 +206,14 @@ export function integrateBall(ball: Ball, width: number, dt: number, impact?: (x
   ball.angle += ball.spin * dt;
 
   const r = PHYSICS.ballRadius;
-  if (ball.x < r + PHYSICS.sideWall) {
-    ball.x = r + PHYSICS.sideWall;
+  if (ball.x < r + PHYSICS.sideNet) {
+    ball.x = r + PHYSICS.sideNet;
     // A deep curve ball dies against the back glass.
     ball.vx = Math.abs(ball.vx) * (ball.curve ? 0.15 : 0.82);
     ball.curve = 0;
     impact?.(ball.x - r, ball.y);
-  } else if (ball.x > width - r - PHYSICS.sideWall) {
-    ball.x = width - r - PHYSICS.sideWall;
+  } else if (ball.x > width - r - PHYSICS.sideNet) {
+    ball.x = width - r - PHYSICS.sideNet;
     ball.vx = -Math.abs(ball.vx) * (ball.curve ? 0.15 : 0.82);
     ball.curve = 0;
     impact?.(ball.x + r, ball.y);
@@ -223,10 +223,10 @@ export function integrateBall(ball: Ball, width: number, dt: number, impact?: (x
     ball.vy = Math.abs(ball.vy) * 0.72;
   }
 
-  const left = width / 2 - PHYSICS.wallWidth / 2;
-  const right = width / 2 + PHYSICS.wallWidth / 2;
+  const left = width / 2 - PHYSICS.netWidth / 2;
+  const right = width / 2 + PHYSICS.netWidth / 2;
   const closestX = clamp(ball.x, left, right);
-  const closestY = clamp(ball.y, PHYSICS.wallTop, PHYSICS.floor + 20);
+  const closestY = clamp(ball.y, PHYSICS.netTop, PHYSICS.floor + 20);
   const dx = ball.x - closestX;
   const dy = ball.y - closestY;
   const distance = Math.hypot(dx, dy);
@@ -243,7 +243,7 @@ export function integrateBall(ball: Ball, width: number, dt: number, impact?: (x
     const faces = [
       { depth: ball.x - left, nx: -1, ny: 0 },
       { depth: right - ball.x, nx: 1, ny: 0 },
-      { depth: ball.y - PHYSICS.wallTop, nx: 0, ny: -1 },
+      { depth: ball.y - PHYSICS.netTop, nx: 0, ny: -1 },
     ].sort((a, b) => a.depth - b.depth);
     nx = faces[0].nx;
     ny = faces[0].ny;
@@ -339,17 +339,17 @@ export class GameEngine {
   private freeze = 0;
   private actionBuffers: [number, number] = [0, 0];
   private trailClock = 0;
-  private wallCooldown = 0;
+  private netCooldown = 0;
   private lastSecond = 0;
   private lastCount = 0;
   private remoteState: RemoteState | null = null;
   private jumpBuffers: [number, number] = [0, 0];
 
-  private wallImpact = (x: number, y: number) => {
-    if (this.wallCooldown > 0) return;
-    this.wallCooldown = 0.08;
-    this.impact('wall', x, y);
-    this.onSound?.('wall');
+  private netImpact = (x: number, y: number) => {
+    if (this.netCooldown > 0) return;
+    this.netCooldown = 0.08;
+    this.impact('net', x, y);
+    this.onSound?.('net');
   };
 
   constructor(width = 1200, difficulty: Difficulty = 'rally', mode: MatchMode = 'ai') {
@@ -726,9 +726,9 @@ export class GameEngine {
       this.updateAI(dt);
       this.movePlayer(this.players[1], this.aiDirection, this.aiJumpTime > 0, dt);
     }
-    this.wallCooldown -= dt;
+    this.netCooldown -= dt;
     if (this.practice && this.practice.wait > 0) return;
-    integrateBall(this.ball, this.width, dt, this.wallImpact);
+    integrateBall(this.ball, this.width, dt, this.netImpact);
     if (this.touchSide !== null && this.touches > 0 && (this.ball.x < this.width / 2) !== (this.touchSide === 0)) {
       this.touches = 0;
       this.emit();
@@ -740,7 +740,7 @@ export class GameEngine {
     }
     // A moving head can displace the ball into a nearby wall. Re-solve the
     // static contacts without advancing time, including the outside fences.
-    integrateBall(this.ball, this.width, 0, this.wallImpact);
+    integrateBall(this.ball, this.width, 0, this.netImpact);
 
     this.trailClock += dt;
     if (this.trailClock >= 0.018) {
@@ -970,7 +970,7 @@ export class GameEngine {
     if (unleash) player.armed = 0;
 
     // A header is a powered physical contact, not a remote hit. The same
-    // impulse model rewards momentum and jumping on either side of the wall.
+    // impulse model rewards momentum and jumping on either side of the net.
     const direction = player.side === 0 ? 1 : -1;
     const toNet = Math.abs(this.width / 2 - player.x);
     if (burned) {
@@ -1032,16 +1032,16 @@ export class GameEngine {
     this.emit();
   }
 
-  // Drive the ball as flat as it can go while still clearing the central wall.
+  // Drive the ball as flat as it can go while still clearing the central net.
   private smashBall(direction: number, perfect: boolean, top: number = perfect ? PHYSICS.perfectSpeed : PHYSICS.smashSpeed) {
     const { gravity } = PHYSICS;
-    const clearance = PHYSICS.wallTop - PHYSICS.ballRadius - (perfect ? 12 : 26);
+    const clearance = PHYSICS.netTop - PHYSICS.ballRadius - (perfect ? 12 : 26);
     let speed = top;
     let flat = 0;
     // From low and close to the wall, ease off until the ball can clear it.
     const center = this.width / 2;
     for (; speed > 150; speed *= 0.92) {
-      // The ball has to be high enough at both edges of the wall.
+      // The ball has to be high enough at both edges of the net.
       flat = Math.min(...[-26, 20].map((edge) => {
         const time = Math.max(0.02, (center + direction * edge - this.ball.x) * direction / speed);
         return (clearance - this.ball.y - 0.5 * gravity * time * time) / time;
@@ -1050,7 +1050,7 @@ export class GameEngine {
       if (flat >= -560 && (flat > 0 || Math.hypot(speed, flat) < PHYSICS.maxBallSpeed - 8)) break;
     }
     if (flat < -560) {
-      // Too low beside the wall to clear it, so pop it up for another touch.
+      // Too low beside the net to clear it, so pop it up for another touch.
       this.ball.vx = -direction * 40;
       this.ball.vy = -560;
       this.ball.mark = null;
@@ -1121,7 +1121,7 @@ export class GameEngine {
       this.crowd = Math.max(this.crowd, crowd);
     };
     switch (sound) {
-      case 'wall': this.shake = Math.max(this.shake, 2.4); this.burst(x, y, '#6e8867', 8, 100); break;
+      case 'net': this.shake = Math.max(this.shake, 2.4); this.burst(x, y, '#6e8867', 8, 100); break;
       case 'head': hit(2.5, 12, 130, Math.min(0.5, this.rally * 0.05)); this.ring(x, y, 34, color); break;
       case 'set': hit(1.5, 8, 80, 0.2); this.ring(x, y, 40, '#f3e2a8'); this.popup(x, y - 34, 'SET', '#5d7b5c'); break;
       case 'save': hit(5, 18, 170, 0.8); this.ring(x, y, 60, '#f7edcb'); this.popup(x, y - 40, 'WHAT A SAVE!', '#3f6b4a', true); break;

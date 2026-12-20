@@ -18,7 +18,7 @@ test('gravity, velocity and rotation advance together', () => {
   assert(b.x > 200 && b.y > 180 && b.vy > 0 && b.angle > 0);
 });
 
-test('wall sides reflect the ball without tunneling', () => {
+test('net sides reflect the ball without tunneling', () => {
   const left = ball({ x: 575, y: 360, vx: 920, vy: 0 });
   integrateBall(left, 1200, 1 / 240);
   assert(left.vx < 0 && left.x <= 576);
@@ -27,7 +27,7 @@ test('wall sides reflect the ball without tunneling', () => {
   assert(right.vx > 0 && right.x >= 624);
 });
 
-test('wall top and corners have different physical normals', () => {
+test('net top and corners have different physical normals', () => {
   const top = ball({ x: 600, y: 305, vy: 700 });
   integrateBall(top, 1200, 1 / 240);
   assert(top.vy < 0 && top.y <= 306);
@@ -37,7 +37,7 @@ test('wall top and corners have different physical normals', () => {
   assert(Math.hypot(corner.x - 592, corner.y - 322) >= 16);
 });
 
-test('the ball stays outside solid wall geometry at maximum speed', () => {
+test('the ball stays outside solid net geometry at maximum speed', () => {
   for (const direction of [-1, 1]) {
     for (let y = 290; y < 420; y += 6) {
       const b = ball({ x: direction === 1 ? 550 : 650, y, vx: direction * 920, vy: -30 });
@@ -59,7 +59,7 @@ test('heading is contact-based and the first rally starts in three seconds', () 
   assert(engine.ball.vx > 0);
 });
 
-test('a close-range header cannot push the ball through the wall', () => {
+test('a close-range header cannot push the ball through the net', () => {
   const engine = new GameEngine();
   engine.start();
   engine.phase = 'playing';
@@ -175,7 +175,7 @@ test('11 requires a two-point lead, and a finished match fires once', () => {
   assert.equal(engine.phase, 'countdown');
 });
 
-test('AI forecasting uses live gravity and respects the wall', () => {
+test('AI forecasting uses live gravity and respects the net', () => {
   const b = ball({ x: 570, y: 350, vx: 300, vy: 40 });
   const forecast = predictLanding(b, 1200);
   assert(forecast.x < 600);

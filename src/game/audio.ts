@@ -118,7 +118,7 @@ export class GameAudio {
         note(310, 155, 0, 0.13, 0.19, 'sine');
         note(720, 400, 0, 0.045, 0.035, 'triangle');
         break;
-      case 'wall': note(165, 68, 0, 0.09, 0.13, 'triangle'); break;
+      case 'net': note(165, 68, 0, 0.09, 0.13, 'triangle'); break;
       case 'jump': note(150, 330, 0, 0.12, 0.045, 'sine'); break;
       case 'count': note(440, 440, 0, 0.07, 0.045, 'sine'); break;
       case 'point':
