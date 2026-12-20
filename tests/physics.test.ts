@@ -196,7 +196,7 @@ test('mobile court and desktop court remain finite during long play', () => {
       assert(Number.isFinite(engine.ball.x) && Number.isFinite(engine.ball.y));
       assert(engine.players[0].x < width / 2 - 28);
       assert(engine.players[1].x > width / 2 + 28);
-      assert(engine.players.every((p) => Math.abs(p.vx) <= PHYSICS.speed));
+      assert(engine.players.every((p) => Math.abs(p.vx) <= PHYSICS.dashSpeed));
     }
   }
 });

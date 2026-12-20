@@ -1,3 +1,6 @@
+import { isCharacterId, type CharacterId } from './characters';
+import { isCourtId, type CourtId } from './courts';
+import { isPowerId, type PowerId } from './powers';
 import type { Difficulty, MatchMode, MatchResult } from './engine';
 
 export interface MatchRecord extends MatchResult {
@@ -70,6 +73,38 @@ export function readProfileName(): string {
 
 export function saveProfileName(name: string) {
   try { localStorage.setItem(PROFILE_KEY, JSON.stringify({ name: name.slice(0, 16) })); } catch { /* Profile can remain session-only. */ }
+}
+
+const POWERS_KEY = 'headspace.powers.v1';
+
+export interface PowerSettings { on: boolean; picks: [PowerId, PowerId] }
+
+export function readPowers(): PowerSettings {
+  try {
+    const value = JSON.parse(localStorage.getItem(POWERS_KEY) || '{}');
+    const pick = (index: number, fallback: PowerId): PowerId => isPowerId(value?.picks?.[index]) ? value.picks[index] : fallback;
+    return { on: value?.on !== false, picks: [pick(0, 'fire'), pick(1, 'freeze')] };
+  } catch { return { on: true, picks: ['fire', 'freeze'] }; }
+}
+
+export function savePowers(powers: PowerSettings) {
+  try { localStorage.setItem(POWERS_KEY, JSON.stringify(powers)); } catch { /* Powers can remain session-only. */ }
+}
+
+const LOOK_KEY = 'headspace.look.v1';
+
+export interface LookSettings { characters: [CharacterId, CharacterId]; court: CourtId; music: boolean }
+
+export function readLook(): LookSettings {
+  try {
+    const value = JSON.parse(localStorage.getItem(LOOK_KEY) || '{}');
+    const pick = (index: number, fallback: CharacterId): CharacterId => isCharacterId(value?.characters?.[index]) ? value.characters[index] : fallback;
+    return { characters: [pick(0, 'milo'), pick(1, 'ember')], court: isCourtId(value?.court) ? value.court : 'courtyard', music: value?.music !== false };
+  } catch { return { characters: ['milo', 'ember'], court: 'courtyard', music: true }; }
+}
+
+export function saveLook(look: LookSettings) {
+  try { localStorage.setItem(LOOK_KEY, JSON.stringify(look)); } catch { /* Looks can remain session-only. */ }
 }
 
 export function formatTime(seconds: number) {

@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { cleanPlayerName, isValidRoomCode, normalizeRoomCode, type NetworkInfo } from '../game/network';
 import { Icon } from './Icons';
 import { Modal } from './Modal';
@@ -13,6 +13,7 @@ interface Props {
   onClose: () => void;
   onLeave: () => void;
   onNotice: (message: string) => void;
+  picker: ReactNode;
 }
 
 async function copyText(value: string) {
@@ -34,7 +35,7 @@ async function copyText(value: string) {
   }
 }
 
-export function OnlineLobby({ info, savedName, initialCode, onHost, onJoin, onStart, onClose, onLeave, onNotice }: Props) {
+export function OnlineLobby({ info, savedName, initialCode, onHost, onJoin, onStart, onClose, onLeave, onNotice, picker }: Props) {
   const [tab, setTab] = useState<'host' | 'join'>(initialCode ? 'join' : 'host');
   const [name, setName] = useState(savedName);
   const [code, setCode] = useState(normalizeRoomCode(initialCode));
@@ -107,6 +108,7 @@ export function OnlineLobby({ info, savedName, initialCode, onHost, onJoin, onSt
       <div className="online-vs"><span>VS</span>{info.latency !== null && <small>{info.latency} ms</small>}</div>
       <div className={`online-player ${info.role === 'guest' ? 'you' : 'rival'}`}><span className="online-avatar">{(info.role === 'guest' ? info.selfName : info.rivalName || 'P')[0].toUpperCase()}</span><small>GUEST · P2</small><strong>{info.role === 'guest' ? info.selfName : info.rivalName}</strong><em>{info.role === 'guest' ? 'You' : 'Connected'}</em></div>
     </div>
+    {picker}
     <div className="online-ready-note"><Icon name="lock" size={16} /><span>Peer-to-peer WebRTC. Controls only, no account needed.</span><b><i /> LIVE</b></div>
     {info.role === 'host' ? <button className="primary-button online-start-button" onClick={onStart}>Start online match <Icon name="arrow" size={19} /></button> : <div className="waiting-for-host"><span className="waiting-dots"><i /><i /><i /></span><p><strong>You&apos;re ready.</strong> The host will start the match when both of you are set.</p></div>}
     <button className="text-button online-leave" onClick={() => { onLeave(); onClose(); }}>Leave this room</button>

@@ -1,6 +1,7 @@
 import type { CSSProperties } from 'react';
+import type { PowerId } from '../game/powers';
 
-export type IconName = 'arrow' | 'left' | 'right' | 'up' | 'play' | 'pause' | 'restart' | 'sound' | 'muted' | 'expand' | 'shrink' | 'help' | 'trophy' | 'close' | 'sun' | 'check' | 'spark' | 'keyboard' | 'head' | 'chevron' | 'wifi' | 'copy' | 'lock' | 'users';
+export type IconName = 'arrow' | 'left' | 'right' | 'up' | 'play' | 'pause' | 'restart' | 'sound' | 'muted' | 'expand' | 'shrink' | 'help' | 'trophy' | 'close' | 'sun' | 'check' | 'spark' | 'keyboard' | 'head' | 'chevron' | 'wifi' | 'copy' | 'lock' | 'users' | 'bolt' | 'down' | 'music' | 'map' | PowerId;
 
 const paths: Record<IconName, React.ReactNode> = {
   arrow: <><path d="M4 12h15M13 5l7 7-7 7" /></>,
@@ -26,6 +27,16 @@ const paths: Record<IconName, React.ReactNode> = {
   wifi: <><path d="M2.5 8.5a14 14 0 0 1 19 0M5.5 12a9.5 9.5 0 0 1 13 0M8.7 15.5a4.8 4.8 0 0 1 6.6 0" /><circle cx="12" cy="19" r="1" fill="currentColor" stroke="none" /></>,
   copy: <><rect x="8" y="8" width="12" height="12" rx="2" /><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2" /></>,
   lock: <><rect x="4" y="10" width="16" height="11" rx="2" /><path d="M8 10V7a4 4 0 0 1 8 0v3M12 14v3" /></>,
+  bolt: <path d="M13 2 5 13.5h6L10 22l9-12.5h-6.5L13 2Z" />,
+  down: <><path d="M12 4v15M5 12l7 7 7-7" /></>,
+  fire: <path d="M12 22a7 7 0 0 0 7-7c0-4-3-6-4-10-3 1.5-4 4-3.5 7C10 11 9.5 9.5 9.5 8 7 10 5 12 5 15a7 7 0 0 0 7 7Zm0 0c-2 0-3-1.5-3-3s1.5-2.5 3-4c1.5 1.5 3 2.5 3 4s-1 3-3 3Z" />,
+  freeze: <path d="M12 2v20M3.5 7l17 10M20.5 7l-17 10M9.5 3.5 12 6l2.5-2.5M9.5 20.5 12 18l2.5 2.5" />,
+  giant: <><circle cx="12" cy="12" r="4" /><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5" /></>,
+  curve: <><path d="M3 18C6 5 15 4 17 12" /><circle cx="17.5" cy="16.5" r="3.5" /></>,
+  shield: <path d="M12 3l8 3v6c0 5-3.5 8-8 9.5C7.5 20 4 17 4 12V6l8-3Z" />,
+  gravity: <><circle cx="12" cy="14" r="4" /><path d="M2.5 17c3 2.5 16 1 19-5M12 7V2m-2.5 2.5L12 2l2.5 2.5" /></>,
+  music: <><path d="M9 18V5l11-2v13" /><circle cx="6.5" cy="18" r="2.5" /><circle cx="17.5" cy="16" r="2.5" /></>,
+  map: <path d="M3 19 9 8l4 6 2.5-4L21 19H3ZM16.5 6h.01" />,
   users: <><circle cx="9" cy="8" r="3.5" /><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 5a3.5 3.5 0 0 1 0 7m1.5 2a5 5 0 0 1 4 5" /></>,
 };
 
@@ -40,17 +51,5 @@ export function BallMark({ size = 32, className = '' }: { size?: number; classNa
       <circle cx="20" cy="20" r="12.4" />
       <path d="M19 7.7c-2 9.2 7 10.8 12.8 7.2M9.3 14c8.5 3.4 5.7 12.4.7 14.4m20.1 0c-6.6-6.2-13-3.8-13.2 3.7M19 7.7c7.8 5.2 9 15.1 1.3 24.6M9.3 14c1 9 8.4 15.9 20.8 14.4" />
     </g>
-  </svg>;
-}
-
-export function MiniHead({ bot = false }: { bot?: boolean }) {
-  return <svg viewBox="0 0 44 44" width="42" height="42" fill="none" aria-hidden="true">
-    <circle cx="22" cy="22" r="21" fill={bot ? '#f0d9bf' : '#dce4c4'} />
-    <path d="m33 15 7 3-6 4" fill="#f7edcb" />
-    <circle cx="22" cy="23" r="13" fill={bot ? '#db8b67' : '#5c805c'} />
-    <ellipse cx="22" cy="26" rx="9.6" ry="8" fill={bot ? '#f2c3a0' : '#e2e6b5'} />
-    <path d="M10.3 17h23.4" stroke="#f7edcb" strokeWidth="4" />
-    <g fill={bot ? '#8d573e' : '#355039'}><circle cx="18.5" cy="24" r="1.2" /><circle cx="25.5" cy="24" r="1.2" /></g>
-    <path d="M19.5 29q2.5 2 5 0" stroke={bot ? '#8d573e' : '#355039'} strokeWidth="1.1" strokeLinecap="round" />
   </svg>;
 }
