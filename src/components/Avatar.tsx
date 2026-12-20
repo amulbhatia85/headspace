@@ -1,30 +1,18 @@
 import { useEffect, useRef } from 'react';
-import { drawHead, type CharacterId, type Mood } from '../game/characters';
+import { CHARACTER_IDS, characterAsset, type CharacterId, type Mood } from '../game/characters';
 import type { CourtId } from '../game/courts';
 import type { Side } from '../game/engine';
 import { drawCourtPreview } from '../game/renderer';
 
+const THUMB_ROWS: Partial<Record<Mood, number>> = { happy: 1, sad: 2 };
+
 export function Avatar({ id, side, size = 42, mood = 'calm' }: { id: CharacterId; side?: Side; size?: number; mood?: Mood }) {
-  const ref = useRef<HTMLCanvasElement>(null);
-  useEffect(() => {
-    const canvas = ref.current;
-    const ctx = canvas?.getContext('2d');
-    if (!canvas || !ctx) return;
-    const pixels = Math.round(size * Math.min(window.devicePixelRatio || 1, 2.5));
-    canvas.width = pixels;
-    canvas.height = pixels;
-    ctx.scale(pixels / 100, pixels / 100);
-    if (side !== undefined) {
-      ctx.fillStyle = side === 0 ? '#b9cbaa' : '#e2bda6';
-      ctx.beginPath();
-      ctx.arc(50, 50, 49, 0, Math.PI * 2);
-      ctx.fill();
-    }
-    ctx.translate(50, 57);
-    ctx.scale(1.12, 1.12);
-    drawHead(ctx, id, { mood, lookX: side === 1 ? -1.4 : side === 0 ? 1.4 : 0, lookY: 0, blink: false, time: 0 });
-  }, [id, side, size, mood]);
-  return <canvas ref={ref} className="avatar" style={{ width: size, height: size }} aria-hidden="true" />;
+  return <span className={`avatar ${side === undefined ? '' : side === 0 ? 'is-green' : 'is-coral'}`} style={{ width: size, height: size }} aria-hidden="true">
+    <i style={{
+      backgroundImage: `url("${characterAsset('thumbs')}")`,
+      backgroundPosition: `${CHARACTER_IDS.indexOf(id) / (CHARACTER_IDS.length - 1) * 100}% ${(THUMB_ROWS[mood] ?? 0) * 50}%`,
+    }} />
+  </span>;
 }
 
 export function CourtThumb({ id }: { id: CourtId }) {

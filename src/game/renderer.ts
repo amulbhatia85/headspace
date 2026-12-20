@@ -1,5 +1,5 @@
 import { GameEngine, PHYSICS, type Player } from './engine';
-import { CHARACTERS, drawHead, type Mood } from './characters';
+import { CHARACTERS, drawBody, drawHead, POSES, RUN_FRAMES, type Face, type Mood } from './characters';
 import { COURTS, type CourtId, type CourtInfo } from './courts';
 import { POWER_RULES, POWERS } from './powers';
 import { drawBackdropMotion, drawWeather, paintCourt } from './scenery';
@@ -11,28 +11,6 @@ function ellipse(ctx: CanvasRenderingContext2D, x: number, y: number, rx: number
   ctx.beginPath();
   ctx.ellipse(x, y, rx, ry, 0, 0, TAU);
   ctx.fill();
-}
-
-function oval(ctx: CanvasRenderingContext2D, x: number, y: number, rx: number, ry: number, color: string | CanvasGradient, rotation = 0) {
-  ctx.fillStyle = color;
-  ctx.beginPath();
-  ctx.ellipse(x, y, Math.max(0.05, rx), Math.max(0.05, ry), rotation, 0, TAU);
-  ctx.fill();
-}
-
-function line(ctx: CanvasRenderingContext2D, color: string, width: number, points: number[][]) {
-  ctx.strokeStyle = color;
-  ctx.lineWidth = width;
-  ctx.lineCap = 'round';
-  ctx.beginPath();
-  points.forEach(([x, y], index) => { if (index) ctx.lineTo(x, y); else ctx.moveTo(x, y); });
-  ctx.stroke();
-}
-
-function lin(ctx: CanvasRenderingContext2D, x0: number, y0: number, x1: number, y1: number, stops: [number, string][]) {
-  const gradient = ctx.createLinearGradient(x0, y0, x1, y1);
-  for (const [offset, color] of stops) gradient.addColorStop(Math.max(0, Math.min(1, offset)), color);
-  return gradient;
 }
 
 function rounded(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number, fill: string) {
@@ -558,21 +536,42 @@ function drawPlayer(ctx: CanvasRenderingContext2D, engine: GameEngine, player: P
   const court = COURTS[engine.court];
   const id = engine.characters[player.side];
   const look = CHARACTERS[id];
-  // Jerseys keep the side colors, so any two characters stay easy to tell apart.
-  const main = player.side === 0 ? '#4f8a5c' : '#dd7f57';
-  const dark = player.side === 0 ? '#2c5239' : '#98502f';
-  const hand = id === 'bolt' ? look.main : id === 'tara' ? look.main : look.skin;
+  // Kits keep the side colors, so any two characters stay easy to tell apart.
+  const main = player.side === 0 ? '#2f9a5a' : '#f0703c';
   const mood = moodOf(engine, player);
   const jumpHeight = PHYSICS.standingY - player.y;
   if (!mirrored) ellipse(ctx, player.x + 4, PHYSICS.floor + 3, Math.max(14, 31 - jumpHeight * 0.09), 6, court.shadow);
 
-  if (player.dash > 0 && !reducedMotion) {
+  const running = player.grounded && Math.abs(player.vx) > 30;
+  const pose = player.dash > 0 ? POSES.dash
+    : mood === 'happy' ? POSES.cheer + (!reducedMotion && Math.sin(time * 14) > 0 ? 1 : 0)
+      : mood === 'sad' ? POSES.slump
+        : player.set > 0 ? POSES.set
+          : !player.grounded ? (player.smash > 0 ? POSES.smash : player.vy < 0 ? POSES.rise : POSES.fall)
+            : running ? POSES.run + (reducedMotion ? 2 : Math.floor(time * 20) % RUN_FRAMES) : POSES.stand;
+  const flip = player.dash > 0 ? player.dashDirection < 0 : running ? player.vx < 0 : player.side === 1;
+  const gaze = Math.atan2(ball.y - player.y, ball.x - player.x);
+  const face: Face = {
+    mood, time: reducedMotion ? 0 : time,
+    // The head turns to follow the ball.
+    lookX: mood === 'sad' ? 0 : Math.cos(gaze) * 2.3,
+    lookY: Math.sin(gaze) * 1.8,
+    blink: !reducedMotion && (time + player.side * 2.3) % 4.6 < 0.12,
+    motion: reducedMotion ? 0 : Math.max(-1, Math.min(1, player.vx / 280)),
+    strain: Math.max(0, Math.min(1, player.squash * 1.6 + (player.stun > 0 ? 0.55 : 0))),
+    charge: mirrored ? 0 : player.meter / 100,
+    frozen: player.frozen > 0,
+  };
+
+  if (player.dash > 0 && !reducedMotion && !mirrored) {
     for (let i = 3; i >= 1; i--) {
-      ctx.globalAlpha = (0.2 - i * 0.04) * (mirrored ? 0.3 : 1);
-      ellipse(ctx, player.x - player.dashDirection * i * 22, player.y, 29, 29, look.main);
-      ellipse(ctx, player.x - player.dashDirection * i * 22, player.y + 28, 18, 16, main);
+      ctx.save();
+      ctx.globalAlpha = 0.26 - i * 0.06;
+      ctx.translate(player.x - player.dashDirection * i * 22, player.y);
+      drawBody(ctx, player.side, pose, flip);
+      drawHead(ctx, id, { ...face, charge: 0 });
+      ctx.restore();
     }
-    ctx.globalAlpha = mirrored ? 0.2 : 1;
   }
   if (player.dashCooldown > 0 && !mirrored) {
     rounded(ctx, player.x - 18, PHYSICS.floor + 14, 36, 4, 2, '#1c2b3a40');
@@ -583,11 +582,9 @@ function drawPlayer(ctx: CanvasRenderingContext2D, engine: GameEngine, player: P
   const breathing = idle && !reducedMotion ? Math.sin(time * 2.2 + player.side * 2) * 1.4 : 0;
   const cheering = mood === 'happy' && player.grounded && !reducedMotion;
   const hop = cheering ? Math.abs(Math.sin(time * 7)) * 17 : 0;
-  ctx.translate(player.x, player.y + breathing - hop);
+  ctx.translate(player.x, player.y - hop);
   const lean = player.grounded ? Math.max(-0.14, Math.min(0.14, player.vx / 950)) : 0;
-  ctx.rotate(player.dash > 0 ? player.dashDirection * 0.38 : mood === 'sad' ? (player.side === 0 ? -0.07 : 0.07) : lean);
-  const running = player.grounded && Math.abs(player.vx) > 30;
-  const gait = running ? Math.sin(time * 19) * 4 : 0;
+  ctx.rotate(player.dash > 0 ? player.dashDirection * 0.14 : mood === 'sad' ? (player.side === 0 ? -0.07 : 0.07) : lean);
 
   if (player.smash > 0 || player.set > 0) {
     ctx.strokeStyle = player.smash > 0 ? '#f0b45c' : '#f7edcb';
@@ -597,183 +594,15 @@ function drawPlayer(ctx: CanvasRenderingContext2D, engine: GameEngine, player: P
     ctx.stroke();
   }
 
-  // Arms lift in the air, for a set, and to celebrate.
-  const reach = mood === 'happy' ? 33 : player.set > 0 ? 24 : player.grounded ? 0 : 14;
-  const wave = cheering ? Math.sin(time * 14) * 4 : 0;
-  ctx.lineCap = 'round';
-  ctx.lineJoin = 'round';
-  const hands: [number, number][] = [
-    [-31 - reach * 0.5 + wave * 0.4, 38 - gait * 0.7 - reach + wave],
-    [31 + reach * 0.5 - wave * 0.4, 37 + gait * 0.7 - reach - wave],
-  ];
-  const elbows: [number, number][] = [
-    [-31 - gait * 0.4, 31 - reach * 0.35],
-    [31 - gait * 0.4, 30 - reach * 0.35],
-  ];
-
-  // Legs: shorts, socks and sneakers.
-  const tuck = player.grounded ? 0 : 5;
-  const knees: [number, number][] = [[-11 - gait * 0.9, 45 - tuck * 0.6], [11 + gait * 0.9, 45 - tuck * 0.6]];
-  const ankles: [number, number][] = [[-13 - gait, 52 - tuck - Math.max(0, gait)], [13 + gait, 52 - tuck * 0.5 - Math.max(0, -gait)]];
-  for (const [shorts, sock] of [[0, 1], [1, 0]] as [number, number][]) {
-    const side = shorts === 0 ? -0.7 : 0.7;
-    ctx.strokeStyle = look.dark;
-    ctx.lineWidth = 10;
-    ctx.beginPath();
-    ctx.moveTo(knees[0 + sock][0] + side * 3, 41);
-    ctx.lineTo(knees[0 + sock][0], knees[0 + sock][1]);
-    ctx.stroke();
-    ctx.strokeStyle = '#f4efe0';
-    ctx.lineWidth = 6.4;
-    ctx.beginPath();
-    ctx.moveTo(knees[0 + sock][0], knees[0 + sock][1]);
-    ctx.lineTo(ankles[0 + sock][0] * 0.92, ankles[0 + sock][1] - 2);
-    ctx.stroke();
-    ctx.strokeStyle = main;
-    ctx.lineWidth = 2.2;
-    ctx.beginPath();
-    ctx.moveTo(knees[0 + sock][0], knees[0 + sock][1] + 2);
-    ctx.lineTo(knees[0 + sock][0], knees[0 + sock][1] + 5);
-    ctx.stroke();
-  }
-  for (const [index, [x, y]] of ankles.entries()) {
-    const dir = index === 0 ? -1 : 1;
-    rounded(ctx, x + dir * 1.5 - 11, y - 3.6, 22, 9.2, 4.4, '#fbf7ea');
-    rounded(ctx, x + dir * 1.5 - 11, y + 2.2, 22, 3.6, 1.8, main);
-    rounded(ctx, x + dir * 1.5 - 7, y + 3, 8, 2, 1, look.accent);
-    rounded(ctx, x + dir * 1.5 - 9.5, y - 2.4, 7, 3.4, 1.7, '#ffffff8c');
-  }
-  // Shorts.
-  const shorts = () => {
-    ctx.beginPath();
-    ctx.moveTo(-19, 35);
-    ctx.quadraticCurveTo(0, 40, 19, 35);
-    ctx.lineTo(17, 47);
-    ctx.quadraticCurveTo(0, 50, -17, 47);
-    ctx.closePath();
-  };
-  shorts();
-  ctx.fillStyle = dark;
-  ctx.fill();
-  line(ctx, '#ffffff40', 1.4, [[-17, 46], [0, 48], [17, 46]]);
-
-  // Torso: a tapered jersey with shoulder pads and side stripes.
-  const torso = () => {
-    ctx.beginPath();
-    ctx.moveTo(-26, 21);
-    ctx.quadraticCurveTo(-27, 30, -20, 38);
-    ctx.quadraticCurveTo(-18, 42, -14, 43);
-    ctx.quadraticCurveTo(0, 46, 14, 43);
-    ctx.quadraticCurveTo(18, 42, 20, 38);
-    ctx.quadraticCurveTo(27, 30, 26, 21);
-    ctx.quadraticCurveTo(0, 27, -26, 21);
-    ctx.closePath();
-  };
-  torso();
-  ctx.fillStyle = dark;
-  ctx.fill();
-  ctx.save();
-  torso();
-  ctx.clip();
-  ctx.fillStyle = lin(ctx, -18, 22, 15, 44, [[0, main], [0.55, main], [1, dark]]);
-  ctx.fillRect(-24, 18, 48, 28);
-  // Shoulder light and chest shadow.
-  ctx.fillStyle = lin(ctx, 0, 20, 0, 30, [[0, 'rgba(255,255,255,0.22)'], [1, 'rgba(255,255,255,0)']]);
-  ctx.fillRect(-24, 18, 48, 14);
-  ctx.fillStyle = lin(ctx, 0, 34, 0, 45, [[0, 'rgba(0,0,0,0)'], [1, 'rgba(0,0,0,0.22)']]);
-  ctx.fillRect(-24, 32, 48, 16);
-  // Team side stripes.
-  ctx.fillStyle = '#f8f4e8d0';
-  ctx.beginPath(); ctx.moveTo(-24, 22); ctx.lineTo(-21, 22.4); ctx.lineTo(-13, 42); ctx.lineTo(-15.6, 42.4); ctx.closePath(); ctx.fill();
-  ctx.beginPath(); ctx.moveTo(24, 22); ctx.lineTo(21, 22.4); ctx.lineTo(13, 42); ctx.lineTo(15.6, 42.4); ctx.closePath(); ctx.fill();
-  ctx.restore();
-  // Shoulder pads.
-  for (const side of [-1, 1]) {
-    oval(ctx, side * 24.5, 25.8, 10, 8.4, dark);
-    oval(ctx, side * 24.5, 24.8, 8.4, 6.8, main);
-    ctx.fillStyle = 'rgba(255,255,255,0.26)';
-    ctx.beginPath(); ctx.ellipse(side * 24.5, 22.6, 6.4, 2.8, side * -0.24, 0, TAU); ctx.fill();
-  }
-  // Chest badge and number, ringed in the character's accent.
-  oval(ctx, 0, 31.4, 6.8, 5.8, look.accent);
-  oval(ctx, 0, 31.4, 5.9, 4.9, '#fbf7ea');
-  oval(ctx, 0, 31.4, 4.9, 3.9, dark);
-  ctx.fillStyle = '#fbf7ea';
-  ctx.font = '700 6px "Outfit", sans-serif';
-  ctx.textAlign = 'center';
-  ctx.fillText(String(player.side + 1), 0, 33.6);
-  // Arms: upper arm, forearm, glove.
-  for (const side of [0, 1]) {
-    const shoulder: [number, number] = [side === 0 ? -24 : 24, 26];
-    const elbow = elbows[side];
-    const handPoint = hands[side];
-    ctx.strokeStyle = dark;
-    ctx.lineWidth = 7.6;
-    ctx.beginPath();
-    ctx.moveTo(shoulder[0], shoulder[1]);
-    ctx.lineTo(elbow[0], elbow[1]);
-    ctx.stroke();
-    ctx.strokeStyle = main;
-    ctx.lineWidth = 5.4;
-    ctx.beginPath();
-    ctx.moveTo(shoulder[0], shoulder[1]);
-    ctx.lineTo(elbow[0], elbow[1]);
-    ctx.stroke();
-    ctx.strokeStyle = look.skin;
-    ctx.lineWidth = 5.2;
-    ctx.beginPath();
-    ctx.moveTo(elbow[0], elbow[1]);
-    ctx.lineTo(handPoint[0], handPoint[1]);
-    ctx.stroke();
-    // Glove with an accent cuff and knuckle pad.
-    oval(ctx, handPoint[0], handPoint[1], 5.6, 5.2, dark);
-    oval(ctx, handPoint[0], handPoint[1] - 0.4, 4.4, 4, hand);
-    line(ctx, '#ffffff55', 0.9, [[handPoint[0] - 2.6, handPoint[1] - 1.8], [handPoint[0] + 1.4, handPoint[1] - 2.6]]);
-    line(ctx, look.accent, 1.4, [[handPoint[0] - 2.4, handPoint[1] + 2.6], [handPoint[0] + 2.4, handPoint[1] + 2.6]]);
-    oval(ctx, handPoint[0] + (side === 0 ? 3.4 : -3.4), handPoint[1] + 2.4, 2.2, 2, main);
-  }
-
-  // Neck and collar under the chin.
-  ctx.fillStyle = dark;
-  ctx.beginPath(); ctx.roundRect(-5.4, 22, 10.8, 9, 3.4); ctx.fill();
-  ctx.fillStyle = '#f8f4e8';
-  ctx.beginPath(); ctx.moveTo(-6.4, 23); ctx.lineTo(0, 28.4); ctx.lineTo(6.4, 23); ctx.lineTo(6.4, 25.4); ctx.lineTo(0, 30.6); ctx.lineTo(-6.4, 25.4); ctx.closePath(); ctx.fill();
-  line(ctx, look.accent, 1.1, [[-6, 25.4], [0, 30.3], [6, 25.4]]);
-
-  // 2.5D: the head seats onto the shoulders with a soft contact shadow.
-  const neckShadow = ctx.createRadialGradient(0, 27, 2, 0, 24, 23);
-  neckShadow.addColorStop(0, '#0b17123d');
-  neckShadow.addColorStop(1, '#0b171200');
-  ctx.fillStyle = neckShadow;
-  ctx.beginPath();
-  ctx.ellipse(0, 24, 23, 10, 0, 0, TAU);
-  ctx.fill();
+  drawBody(ctx, player.side, pose, flip);
 
   ctx.save();
+  ctx.translate(0, breathing * 0.7);
   const squash = player.squash * 0.12 + (mood === 'sad' ? 0.04 : 0);
   // Grow and shrink smoothly at the ends of Giant Head.
   const size = player.giant > 0 ? 1 + (POWER_RULES.giantScale - 1) * Math.min(1, player.giant * 3, (POWER_RULES.giantTime - player.giant) * 5 + 0.2) : 1;
   ctx.scale((1 + squash) * size, (1 - squash) * size);
-  // drawHead now carries the whole three-quarter turn itself, gear included.
-  if (mirrored) {
-    // The wet-roof reflection only needs the silhouette; the face would be
-    // invisible at 20% alpha and would cost a second full head every frame.
-    ellipse(ctx, 0, 1, 28.5, 30, look.dark);
-    ellipse(ctx, 0, -5, 19, 15, main);
-  } else {
-    const gaze = Math.atan2(ball.y - player.y, ball.x - player.x);
-    drawHead(ctx, id, {
-      mood, time: reducedMotion ? 0 : time,
-      // Facing the camera again; the eyes and a small head lean follow the ball.
-      lookX: mood === 'sad' ? 0 : Math.cos(gaze) * 2.3,
-      lookY: mood === 'sad' ? 2 : Math.sin(gaze) * 1.8,
-      blink: !reducedMotion && mood !== 'shock' && (time + player.side * 2.3) % 4.6 < 0.12,
-      motion: reducedMotion ? 0 : Math.max(-1, Math.min(1, player.vx / 280)),
-      strain: Math.max(0, Math.min(1, player.squash * 1.6 + (player.stun > 0 ? 0.55 : 0))),
-      charge: player.meter / 100,
-      frozen: player.frozen > 0,
-    });
-  }
+  drawHead(ctx, id, face);
   ctx.restore();
   ctx.restore();
   if (mirrored) return;

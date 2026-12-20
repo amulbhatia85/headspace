@@ -837,3 +837,30 @@ kbd { display: inline-flex; align-items: center; justify-content: center; min-wi
 @media (max-width: 370px) { .scoreboard .avatar { width: 26px !important; height: 26px !important; } }
 .mode-option-duo .avatar { width: 36px !important; height: 36px !important; }
 @media (max-width: 700px) { .mode-option-duo .avatar { width: 27px !important; height: 27px !important; } }
+
+/* 3D characters: portraits and the character picker */
+.avatar { position: relative; border-radius: 50%; }
+.avatar.is-green { background: radial-gradient(circle at 35% 25%, #d9ebc9, #9fc08f); }
+.avatar.is-coral { background: radial-gradient(circle at 35% 25%, #fbe0cd, #e5a583); }
+.avatar i { position: absolute; inset: -14% -14% -8%; background-size: 800% 300%; background-repeat: no-repeat; }
+.character-stage { position: relative; display: grid; grid-template-columns: 46% 1fr; align-items: center; min-height: 244px; margin-top: 10px; border-radius: 12px; overflow: hidden; color: #fff; background: radial-gradient(circle at 24% 42%, var(--hero-accent), transparent 46%), linear-gradient(115deg, var(--hero), var(--hero-dark) 82%); transition: background 250ms; }
+.character-stage::before { content: ''; position: absolute; left: 4%; bottom: 10px; width: 38%; height: 22px; border-radius: 50%; background: radial-gradient(closest-side, #0007, transparent); }
+.character-stage img { position: relative; display: block; width: auto; height: 244px; margin: 0 auto; object-fit: contain; animation: hero-in 320ms cubic-bezier(.2,.8,.3,1.1) both; }
+@keyframes hero-in { from { opacity: 0; transform: translateY(14px) scale(.95); } }
+.character-card { position: relative; padding: 16px 18px 16px 4px; }
+.character-card small { font-size: 13px; font-weight: 500; opacity: .88; }
+.character-card h3 { margin: 1px 0 6px; font-family: 'Outfit', sans-serif; font-size: 38px; font-weight: 600; line-height: 1; letter-spacing: -.8px; }
+.match-setup .character-card p { font-size: 14px; line-height: 1.45; color: #fff; opacity: .95; }
+.character-power { display: inline-flex; align-items: center; gap: 9px; margin-top: 13px; padding: 7px 14px 7px 10px; border-radius: 10px; background: #0000003d; font-size: 12px; line-height: 1.3; }
+.character-power b { display: block; font-size: 14px; font-weight: 600; }
+.character-grid .avatar { background: radial-gradient(circle at 35% 25%, #fff, #dfe4d2); }
+.character-grid button[aria-pressed=true] { border-color: var(--hero); background: color-mix(in srgb, var(--hero) 12%, #fff); }
+.character-grid button[aria-pressed=true] .avatar { background: radial-gradient(circle at 35% 25%, #fff, color-mix(in srgb, var(--hero) 55%, #fff)); }
+@media (max-width: 700px) {
+  .character-stage { grid-template-columns: 42% minmax(0, 1fr); min-height: 206px; }
+  .character-stage img { width: 100%; height: 206px; object-fit: cover; }
+  .character-card { padding: 12px 12px 12px 8px; }
+  .character-card h3 { font-size: 30px; }
+  .match-setup .character-card p { font-size: 13px; }
+}
+@media (prefers-reduced-motion: reduce) { .character-stage img { animation: none; } }

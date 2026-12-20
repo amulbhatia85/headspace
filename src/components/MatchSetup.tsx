@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { CHARACTER_IDS, CHARACTERS, type CharacterId } from '../game/characters';
+import { characterAsset, CHARACTER_IDS, CHARACTERS, type CharacterId } from '../game/characters';
 import { COURT_IDS, COURTS, type CourtId } from '../game/courts';
 import { POWER_IDS, POWERS, type PowerId } from '../game/powers';
 import { Avatar, CourtThumb } from './Avatar';
@@ -42,10 +42,18 @@ export function MatchSetup({ characters, onCharacter, powersOn, powers, onPower,
     </div>}
 
     {tab === 'character' && <>
-      <div className="character-grid">{CHARACTER_IDS.map((id) => <button key={id} aria-pressed={characters[side] === id} onClick={() => onCharacter(side, id)}>
-        <Avatar id={id} size={54} mood={characters[side] === id ? 'happy' : 'calm'} side={twoPlayers ? side : ownSide} /><span>{CHARACTERS[id].name}</span>
+      <div className="character-stage" style={{ '--hero': character.main, '--hero-dark': character.dark, '--hero-accent': character.accent } as React.CSSProperties}>
+        <img key={character.id} src={characterAsset(`${character.id}-full`)} width={720} height={900} alt={`${character.name}, full figure`} />
+        <div className="character-card" aria-live="polite">
+          <small>{character.role}</small>
+          <h3>{character.name}</h3>
+          <p>{character.text}</p>
+          {powersOn && <span className="character-power"><Icon name={character.power} size={17} /><span><b>{POWERS[character.power].name}</b>Signature power</span></span>}
+        </div>
+      </div>
+      <div className="character-grid">{CHARACTER_IDS.map((id) => <button key={id} aria-pressed={characters[side] === id} onClick={() => onCharacter(side, id)} style={{ '--hero': CHARACTERS[id].main } as React.CSSProperties}>
+        <Avatar id={id} size={54} side={twoPlayers ? side : ownSide} mood={characters[side] === id ? 'happy' : 'calm'} /><span>{CHARACTERS[id].name}</span>
       </button>)}</div>
-      <p aria-live="polite"><strong>{character.text}</strong>{powersOn && <><br />Signature power: {POWERS[character.power].name}. You can change it in Power.</>}</p>
     </>}
 
     {tab === 'power' && (powersOn ? <>
