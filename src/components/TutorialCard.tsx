@@ -4,7 +4,7 @@ import { Icon } from './Icons';
 
 const lessons = [
   { title: 'Find your feet', text: 'Run under the ball.', keys: 'A / D or arrow keys', touch: 'Left and right buttons' },
-  { title: 'Meet it in the air', text: 'Jump and head the ball over the wall.', keys: 'Space, W or Up', touch: 'Jump button' },
+  { title: 'Meet it in the air', text: 'Jump and head the ball over the net.', keys: 'Space, W or Up', touch: 'Jump button' },
   { title: 'Set it up', text: 'Stand still under the ball and press just before it lands on you.', keys: 'S or Down', touch: 'Smash button, standing still' },
   { title: 'Smash it', text: 'Jump, then press just before you touch the ball.', keys: 'Jump, then S or Down', touch: 'Jump, then Smash' },
   { title: 'Save it', text: 'Run right and dash to reach the low ball.', keys: 'Hold D, press S', touch: 'Hold right, tap Smash' },

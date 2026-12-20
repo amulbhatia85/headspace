@@ -67,7 +67,7 @@ test('charge carries between points, resets between matches, and unused powers a
   assert.deepEqual(engine.snapshot.meters, [0, 0]);
 });
 
-test('Fire Smash clears the wall from everywhere, even from the ground', () => {
+test('Fire Smash clears the net from everywhere, even from the ground', () => {
   for (const width of [800, 1200]) for (const side of [0, 1] as const) for (let offset = 46; offset < width / 2 - 45; offset += 24) {
     const engine = live('fire', width);
     engine.players[side].x = side === 0 ? width / 2 - offset : width / 2 + offset;
@@ -89,7 +89,7 @@ test('a plain header is burned by fire, while a set handles it cleanly', () => {
   };
   const burned = meet(false);
   assert(burned.players[1].stun > 0);
-  assert(burned.ball.vx > 0, 'Pops away from the wall');
+  assert(burned.ball.vx > 0, 'Pops away from the net');
   const clean = meet(true);
   assert.equal(clean.players[1].stun, 0);
   assert.equal(clean.ball.mark, null);
@@ -140,7 +140,7 @@ test('Giant Head reaches further, stays in bounds, and a perfect smash pops it',
   assert.equal(player.giant, 0);
 });
 
-test('Curve Ball bends short or deep and never returns over the wall', () => {
+test('Curve Ball bends short or deep and never returns over the net', () => {
   for (const width of [800, 1200]) for (const side of [0, 1] as const) for (const x of [0.12, 0.25, 0.4]) {
     const land = (deep: boolean) => {
       const engine = live('curve', width);

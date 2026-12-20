@@ -26,7 +26,7 @@ function smash(width: number, side: Side, x: number, lead: number) {
   return { engine, sounds };
 }
 
-test('a smash clears the wall and lands in from anywhere, for both sides and courts', () => {
+test('a smash clears the net and lands in from anywhere, for both sides and courts', () => {
   for (const width of [800, 1200]) for (const side of [0, 1] as const) for (let offset = 50; offset < width / 2 - 45; offset += 20) for (const lead of [0.01, 0.16]) {
     const x = side === 0 ? width / 2 - offset : width / 2 + offset;
     const { engine, sounds } = smash(width, side, x, lead);
@@ -76,7 +76,7 @@ test('a dash saves a low ball that running cannot reach, then needs to recharge'
   assert.equal(saved.players[0].dash, 0);
 });
 
-test('a fourth touch is a fault, and crossing the wall resets the count', () => {
+test('a fourth touch is a fault, and crossing the net resets the count', () => {
   const engine = live();
   for (let touch = 1; touch <= 4; touch++) {
     engine.players[0].hitCooldown = 0;

@@ -46,7 +46,7 @@ interface SessionHandlers {
 }
 
 const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-const SOUNDS = new Set<Sound>(['head', 'wall', 'jump', 'point', 'win', 'lose', 'count',
+const SOUNDS = new Set<Sound>(['head', 'net', 'jump', 'point', 'win', 'lose', 'count',
   'smash', 'perfect', 'set', 'dash', 'save', 'fault',
   'charged', 'frozen', 'dodge', 'shatter', 'block', 'burn', 'fire', 'freeze', 'giant', 'curve', 'shield', 'gravity']);
 const PHASES = new Set<Phase>(['ready', 'countdown', 'playing', 'point', 'paused', 'over']);

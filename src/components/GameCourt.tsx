@@ -104,18 +104,31 @@ export function GameCourt({ engine, snapshot, blocked, onStart, onInteract, onLe
       const bounds = canvas.getBoundingClientRect();
       width = bounds.width;
       height = bounds.height;
-      dpr = Math.min(window.devicePixelRatio || 1, 2);
+      // Fine detail on desktop, fewer pixels on phones so the match stays at frame rate.
+      const cap = window.matchMedia('(pointer: coarse)').matches ? 1.6 : 2;
+      dpr = Math.min(window.devicePixelRatio || 1, cap);
       canvas.width = Math.round(width * dpr);
       canvas.height = Math.round(height * dpr);
     };
     const observer = new ResizeObserver(resize);
     observer.observe(canvas);
     resize();
+    let renderFailed = false;
     const draw = (now: number) => {
       engine.tick((now - previous) / 1000);
       previous = now;
       onHostFrame?.(engine);
-      if (width > 0 && height > 0) renderGame(ctx, engine, width, height, dpr, motionQuery.matches);
+      if (width > 0 && height > 0) {
+        // One bad frame must never stop the match or the loop.
+        try {
+          renderGame(ctx, engine, width, height, dpr, motionQuery.matches);
+        } catch (error) {
+          if (!renderFailed) {
+            renderFailed = true;
+            console.error('Headspace: a frame could not be drawn. The match keeps running.', error);
+          }
+        }
+      }
       frame = requestAnimationFrame(draw);
     };
     frame = requestAnimationFrame(draw);
