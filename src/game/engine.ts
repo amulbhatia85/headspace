@@ -1,4 +1,6 @@
-import { CHARGE, isPowerId, POWER_IDS, POWER_RULES, POWERS, type PowerId } from './powers';
+import { CHARACTER_IDS, CHARACTERS, type CharacterId } from './characters';
+import type { CourtId } from './courts';
+import { CHARGE, isPowerId, POWER_RULES, POWERS, type PowerId } from './powers';
 
 export type Difficulty = 'chill' | 'rally' | 'ace';
 export type MatchMode = 'ai' | 'local' | 'online';
@@ -121,6 +123,8 @@ export interface Snapshot {
   powersOn: boolean;
   powers: [PowerId, PowerId];
   meters: [number, number];
+  characters: [CharacterId, CharacterId];
+  court: CourtId;
 }
 
 export interface MatchResult {
@@ -157,6 +161,8 @@ export interface RemoteState {
   fault: boolean;
   powersOn: boolean;
   powers: [PowerId, PowerId];
+  characters: [CharacterId, CharacterId];
+  court: CourtId;
   floating: number;
   floatSide: Side;
   wave: { x: number; side: Side } | null;
@@ -300,6 +306,9 @@ export class GameEngine {
   // Off means Classic: the same game without a power meter.
   powersOn = false;
   powers: [PowerId, PowerId] = ['fire', 'freeze'];
+  // Appearance only: neither changes the physics.
+  characters: [CharacterId, CharacterId] = ['milo', 'bolt'];
+  court: CourtId = 'courtyard';
   floating = 0;
   floatSide: Side = 0;
   wave: { x: number; side: Side } | null = null;
@@ -371,6 +380,7 @@ export class GameEngine {
       practice: this.practice?.lesson ?? null, practiceDone: (this.practice?.done ?? 0) > 0,
       powersOn: this.powersActive, powers: [this.powerOf(0), this.powerOf(1)],
       meters: [Math.round(this.players[0].meter), Math.round(this.players[1].meter)],
+      characters: [...this.characters], court: this.court,
     };
   }
 
@@ -415,13 +425,27 @@ export class GameEngine {
     this.feedbackLife = 0;
     this.clearControls();
     for (const player of this.players) { player.meter = 0; player.armed = 0; }
-    if (mode === 'ai' && this.powersOn) this.powers[1] = POWER_IDS[Math.floor(Math.random() * POWER_IDS.length)];
+    if (mode === 'ai') this.pickRival();
     this.prepareServe();
     this.phase = 'countdown';
     this.phaseClock = 1.5;
     this.lastCount = 3;
     this.accumulator = 0;
     this.onSound?.('count');
+    this.emit();
+  }
+
+  // A new opponent each match, bringing their signature power.
+  private pickRival() {
+    const others = CHARACTER_IDS.filter((id) => id !== this.characters[0]);
+    const rival = others[Math.floor(Math.random() * others.length)];
+    this.characters[1] = rival;
+    this.powers[1] = CHARACTERS[rival].power;
+  }
+
+  setLook(look: { characters?: [CharacterId, CharacterId]; court?: CourtId }) {
+    if (look.characters) this.characters = [...look.characters];
+    if (look.court) this.court = look.court;
     this.emit();
   }
 
@@ -1073,6 +1097,8 @@ export class GameEngine {
     this.fault = state.fault;
     this.powersOn = state.powersOn;
     this.powers = [...state.powers];
+    this.characters = [...state.characters];
+    this.court = state.court;
     this.floating = state.floating;
     this.floatSide = state.floatSide;
     this.wave = state.wave ? { ...state.wave } : null;

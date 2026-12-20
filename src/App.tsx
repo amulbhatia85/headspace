@@ -1,13 +1,16 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { GameCourt } from './components/GameCourt';
-import { BallMark, Icon, MiniHead } from './components/Icons';
+import { BallMark, Icon } from './components/Icons';
 import { Modal } from './components/Modal';
 import { COURT_WIDTHS, GameEngine, type Difficulty, type MatchMode, type MatchResult, type Snapshot } from './game/engine';
 import { GameAudio } from './game/audio';
 import { NetworkSession, type NetworkEvent, type NetworkInfo } from './game/network';
-import { readProfileName, readPowers, readRecords, readSettings, savePowers, saveProfileName, saveRecord, saveSettings, type MatchRecord } from './game/storage';
+import { readProfileName, readLook, readPowers, readRecords, readSettings, saveLook, savePowers, saveProfileName, saveRecord, saveSettings, type MatchRecord } from './game/storage';
 import { OnlineLobby } from './components/OnlineLobby';
-import { PowerPicker } from './components/PowerPicker';
+import { Avatar } from './components/Avatar';
+import { MatchSetup } from './components/MatchSetup';
+import { CHARACTERS, type CharacterId } from './game/characters';
+import type { CourtId } from './game/courts';
 import type { PowerId } from './game/powers';
 
 const difficulties: { id: Difficulty; name: string; description: string }[] = [
@@ -43,6 +46,8 @@ export default function App() {
     onInfo: setNetworkInfo,
     onEvent: (event) => networkEvent.current(event),
   }, engine.homeWidth));
+  const [look, setLook] = useState(readLook);
+  const lookRef = useRef(look);
   const [powers, setPowers] = useState(readPowers);
   const powersRef = useRef(powers);
   const savedOnlineMatch = useRef('');
@@ -109,7 +114,40 @@ export default function App() {
     audio.dispose();
   }, [audio, network]);
 
-  useEffect(() => { network.choosePower(powersRef.current.picks[0]); }, [network]);
+  useEffect(() => {
+    network.choosePower(powersRef.current.picks[0]);
+    network.chooseCharacter(lookRef.current.characters[0]);
+    engine.setLook({ characters: [lookRef.current.characters[0], engine.characters[1]], court: lookRef.current.court });
+  }, [engine, network]);
+
+  useEffect(() => {
+    audio.setMusic({
+      on: look.music, court: snapshot.court, tense: snapshot.matchPoint !== null && snapshot.phase === 'playing',
+      quiet: dialog !== null || ['ready', 'paused', 'over'].includes(snapshot.phase),
+    });
+  }, [audio, look.music, sound, dialog, snapshot.court, snapshot.matchPoint, snapshot.phase]);
+
+  const changeLook = (change: Partial<typeof look>) => {
+    const next = { ...lookRef.current, ...change };
+    lookRef.current = next;
+    setLook(next);
+    saveLook(next);
+  };
+  const pickCharacter = (side: 0 | 1, id: CharacterId) => {
+    const characters: [CharacterId, CharacterId] = [...lookRef.current.characters];
+    characters[side] = id;
+    changeLook({ characters });
+    // A character brings their signature power, which can then be changed.
+    pickPower(side, CHARACTERS[id].power);
+    if (side === 0) network.chooseCharacter(id);
+    if (engine.mode !== 'online' && (side === 0 || engine.mode === 'local')) {
+      engine.setLook({ characters: side === 0 ? [id, engine.characters[1]] : [engine.characters[0], id] });
+    }
+  };
+  const pickCourt = (court: CourtId) => {
+    changeLook({ court });
+    if (engine.mode !== 'online') engine.setLook({ court });
+  };
 
   const changePowers = (change: Partial<typeof powers>) => {
     const next = { ...powersRef.current, ...change };
@@ -125,7 +163,8 @@ export default function App() {
   };
 
   // Every match starts with the latest picks. The bot chooses its own.
-  const loadPowers = useCallback((second: PowerId) => {
+  const loadSetup = useCallback((second: PowerId, rival: CharacterId) => {
+    engine.setLook({ characters: [lookRef.current.characters[0], rival], court: lookRef.current.court });
     engine.powersOn = powersRef.current.on;
     engine.powers = [powersRef.current.picks[0], second];
   }, [engine]);
@@ -133,9 +172,9 @@ export default function App() {
   const interact = useCallback(() => audio.unlock(), [audio]);
   const startMatch = useCallback(() => {
     audio.unlock();
-    loadPowers(powersRef.current.picks[1]);
+    loadSetup(powersRef.current.picks[1], lookRef.current.characters[1]);
     engine.start();
-  }, [audio, engine, loadPowers]);
+  }, [audio, engine, loadSetup]);
 
   const startOnlineMatch = useCallback((asGuest: boolean) => {
     audio.unlock();
@@ -145,7 +184,7 @@ export default function App() {
     engine.replication = false;
     engine.playerNames = who;
     engine.onlineSide = asGuest ? 1 : 0;
-    loadPowers(network.rivalPower);
+    loadSetup(network.rivalPower, network.rivalCharacter);
     engine.start('online', asGuest ? engine.homeWidth : network.sharedCourtWidth);
     if (asGuest) engine.replication = true;
     // Only the host broadcasts the shared start. The guest mirrors host state.
@@ -154,7 +193,7 @@ export default function App() {
     savedOnlineMatch.current = '';
     setSnapshot(engine.snapshot);
     if (!asGuest) setDialog(null);
-  }, [audio, engine, loadPowers, network]);
+  }, [audio, engine, loadSetup, network]);
 
   const openDialog = useCallback((type: 'help' | 'leaderboard' | 'mode' | 'online') => {
     if (document.fullscreenElement) void document.exitFullscreen().catch(() => {});
@@ -197,7 +236,7 @@ export default function App() {
     resumeAfterDialog.current = false;
     setDialog(null);
     engine.replication = false;
-    loadPowers(powersRef.current.picks[1]);
+    loadSetup(powersRef.current.picks[1], lookRef.current.characters[1]);
     engine.start(mode);
   };
 
@@ -343,6 +382,7 @@ export default function App() {
         <button className="nav-button" onClick={() => openDialog('help')} aria-label="How to play"><Icon name="help" size={18} /><span>How to play</span></button>
         <button className="nav-button" onClick={() => openDialog('leaderboard')} aria-label="Leaderboard"><Icon name="trophy" size={18} /><span>Leaderboard</span></button>
         <span className="nav-divider" />
+        <button className="nav-button music-toggle" onClick={() => { audio.unlock(); changeLook({ music: !look.music }); }} aria-label={look.music ? 'Turn music off' : 'Turn music on'} aria-pressed={look.music} title={look.music ? 'Music on' : 'Music off'}><Icon name="music" size={18} /><span>Music {look.music ? 'on' : 'off'}</span></button>
         <button className="nav-button sound-toggle" onClick={() => { audio.enabled = !sound; if (!sound) audio.unlock(); setSound(!sound); }} aria-label={sound ? 'Turn sound off' : 'Turn sound on'} aria-pressed={sound} title={sound ? 'Sound on' : 'Sound off'}><Icon name={sound ? 'sound' : 'muted'} size={19} /><span>Sound {sound ? 'on' : 'off'}</span></button>
       </nav>
     </header>
@@ -374,10 +414,10 @@ export default function App() {
       <span className="modal-eyebrow">A LITTLE FRIENDLY COMPETITION</span>
       <h2 id="mode-title">Who&apos;s on the <em>other side?</em></h2>
       <p className="modal-intro">{snapshot.phase === 'paused' ? 'Your match is paused. Pick a mode to start fresh, or close this menu to keep playing.' : 'Challenge the bot, share the couch, or connect with someone on another device.'}</p>
-      <PowerPicker on={powers.on} picks={powers.picks} onToggle={(on) => changePowers({ on })} onPick={pickPower} twoPlayers />
+      <MatchSetup characters={look.characters} onCharacter={pickCharacter} powersOn={powers.on} powers={powers.picks} onPower={pickPower} onTogglePowers={(on) => changePowers({ on })} court={look.court} onCourt={online && networkInfo.status === 'connected' ? undefined : pickCourt} twoPlayers />
       <div className="mode-choices">
-        <button className="mode-option" onClick={() => chooseMode('ai')} aria-label="Play against AI"><span className="mode-option-avatar"><MiniHead bot /></span><span className="mode-option-copy"><strong>Against AI</strong><small>One human. One clever bot. Three difficulty levels.</small></span><Icon name="arrow" size={20} /></button>
-        <button className="mode-option two-player-option" onClick={() => chooseMode('local')} aria-label="Play two players"><span className="mode-option-avatar mode-option-duo"><MiniHead /><MiniHead bot /></span><span className="mode-option-copy"><strong>Two players</strong><small>Two humans. One device. Right beside you.</small></span><Icon name="arrow" size={20} /></button>
+        <button className="mode-option" onClick={() => chooseMode('ai')} aria-label="Play against AI"><span className="mode-option-avatar"><Avatar id="bolt" side={1} size={46} /></span><span className="mode-option-copy"><strong>Against AI</strong><small>One human. One clever bot. Three difficulty levels.</small></span><Icon name="arrow" size={20} /></button>
+        <button className="mode-option two-player-option" onClick={() => chooseMode('local')} aria-label="Play two players"><span className="mode-option-avatar mode-option-duo"><Avatar id={look.characters[0]} side={0} /><Avatar id={look.characters[1]} side={1} /></span><span className="mode-option-copy"><strong>Two players</strong><small>Two humans. One device. Right beside you.</small></span><Icon name="arrow" size={20} /></button>
         <button className="mode-option online-option" onClick={openOnlineLobby} aria-label="Play online" disabled={online && networkInfo.status === 'connected'}><span className="mode-option-avatar online-mode-avatar"><Icon name="wifi" size={26} /><i>NEW</i></span><span className="mode-option-copy"><strong>{online && networkInfo.status === 'connected' ? 'Online match live' : 'Play online'}</strong><small>Another device, anywhere. Share a private friend code.</small></span><Icon name={online && networkInfo.status === 'connected' ? 'check' : 'arrow'} size={20} /></button>
       </div>
       <div className="mode-controls-guide" aria-label="Two-player keyboard controls">
@@ -397,7 +437,7 @@ export default function App() {
       onClose={closeOnlineLobby}
       onLeave={() => network.leave()}
       onNotice={showNotice}
-      picker={<PowerPicker on={networkInfo.role === 'guest' || powers.on} picks={powers.picks} onToggle={networkInfo.role === 'guest' ? undefined : (on) => changePowers({ on })} onPick={pickPower} />}
+      picker={<MatchSetup characters={look.characters} onCharacter={pickCharacter} powersOn={networkInfo.role === 'guest' || powers.on} powers={powers.picks} onPower={pickPower} onTogglePowers={networkInfo.role === 'guest' ? undefined : (on) => changePowers({ on })} court={look.court} onCourt={networkInfo.role === 'guest' ? undefined : pickCourt} ownSide={networkInfo.role === 'guest' ? 1 : 0} />}
     />}
 
     {dialog === 'help' && <Modal titleId="help-title" onClose={closeDialog} className="help-modal">

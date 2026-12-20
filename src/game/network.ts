@@ -1,3 +1,5 @@
+import { isCharacterId, type CharacterId } from './characters';
+import { isCourtId } from './courts';
 import { isPowerId, type PowerId } from './powers';
 import Peer, { type DataConnection } from 'peerjs';
 import {
@@ -132,6 +134,10 @@ function sanitizeState(value: unknown): RemoteState | null {
     const id = Array.isArray(state.powers) ? state.powers[index] : null;
     return isPowerId(id) ? id : 'fire';
   };
+  const character = (index: number): CharacterId => {
+    const id = Array.isArray(state.characters) ? state.characters[index] : null;
+    return isCharacterId(id) ? id : 'milo';
+  };
   const scores = state.score as unknown[];
   if (!scores.every((score) => finite(score) && Number(score) >= 0 && Number(score) <= 99)) return null;
   const ball = state.ball as Record<string, unknown>;
@@ -156,6 +162,8 @@ function sanitizeState(value: unknown): RemoteState | null {
     fault: state.fault === true,
     powersOn: state.powersOn === true,
     powers: [power(0), power(1)],
+    characters: [character(0), character(1)],
+    court: isCourtId(state.court) ? state.court : 'courtyard',
     floating: amount(state.floating, 10),
     floatSide: state.floatSide === 1 ? 1 : 0,
     wave: wave && finite(wave.x) ? { x: clamp(wave.x as number, -50, 1300), side: wave.side === 1 ? 1 : 0 } : null,
@@ -198,6 +206,8 @@ export function createRemoteState(engine: GameEngine): RemoteState {
     fault: engine.fault,
     powersOn: engine.powersOn,
     powers: [...engine.powers],
+    characters: [...engine.characters],
+    court: engine.court,
     floating: timer(engine.floating),
     floatSide: engine.floatSide,
     wave: engine.wave ? { x: round(engine.wave.x), side: engine.wave.side } : null,
@@ -230,6 +240,8 @@ export class NetworkSession {
   // Each player's chosen power. The guest's choice is sent to the host.
   power: PowerId = 'fire';
   rivalPower: PowerId = 'fire';
+  character: CharacterId = 'milo';
+  rivalCharacter: CharacterId = 'bolt';
   private guestClosed = false;
   private hostAttempts = 0;
   private timeout: ReturnType<typeof setTimeout> | null = null;
@@ -348,7 +360,7 @@ export class NetworkSession {
     connection.on('open', () => {
       if (this.stopped) return;
       if (initiator) {
-        connection.send({ type: 'hello', name: this.info.selfName, courtWidth: this.courtWidth, power: this.power });
+        connection.send({ type: 'hello', name: this.info.selfName, courtWidth: this.courtWidth, power: this.power, character: this.character });
       }
       this.update({ status: 'connected', error: '' });
       this.startPing();
@@ -368,6 +380,7 @@ export class NetworkSession {
         if (rivalName.length < 2) return;
         this.rivalCourtWidth = cleanCourtWidth(message.courtWidth);
         if (isPowerId(message.power)) this.rivalPower = message.power;
+        if (isCharacterId(message.character)) this.rivalCharacter = message.character;
         this.clearTimeout();
         this.update({ status: 'connected', rivalName, error: '' });
         this.send({ type: 'welcome', name: this.info.selfName });
@@ -386,6 +399,9 @@ export class NetworkSession {
         break;
       case 'choose-power':
         if (this.info.role === 'host' && isPowerId(message.power)) this.rivalPower = message.power;
+        break;
+      case 'choose-character':
+        if (this.info.role === 'host' && isCharacterId(message.character)) this.rivalCharacter = message.character;
         break;
       case 'use-power':
         if (this.info.role === 'host') this.handlers.onEvent({ type: 'use-power' });
@@ -485,6 +501,11 @@ export class NetworkSession {
   choosePower(power: PowerId) {
     this.power = power;
     if (this.info.role === 'guest') this.send({ type: 'choose-power', power });
+  }
+
+  chooseCharacter(character: CharacterId) {
+    this.character = character;
+    if (this.info.role === 'guest') this.send({ type: 'choose-character', character });
   }
 
   sendUsePower() {

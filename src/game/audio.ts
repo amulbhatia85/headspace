@@ -1,9 +1,18 @@
+import { COURTS, type CourtId } from './courts';
 import type { Sound } from './engine';
 
 export class GameAudio {
   enabled = true;
   private context: AudioContext | null = null;
   private noiseData: AudioBuffer | null = null;
+  private musicGain: GainNode | null = null;
+  private musicTimer: ReturnType<typeof setInterval> | null = null;
+  private musicCourt: CourtId = 'courtyard';
+  private musicOn = false;
+  private musicStep = 0;
+  private musicNext = 0;
+  private tense = false;
+  private quiet = true;
 
   unlock() {
     if (!this.enabled) return;
@@ -135,7 +144,106 @@ export class GameAudio {
     return this.noiseData;
   }
 
+  // Background music: a short loop per court, scheduled slightly ahead.
+  setMusic({ on, court, tense, quiet }: { on: boolean; court: CourtId; tense: boolean; quiet: boolean }) {
+    this.musicOn = on;
+    this.tense = tense;
+    this.quiet = quiet;
+    if (court !== this.musicCourt) { this.musicCourt = court; this.musicStep = 0; }
+    if (on && !this.musicTimer) this.musicTimer = setInterval(() => this.scheduleMusic(), 90);
+    if (!on && this.musicTimer) { clearInterval(this.musicTimer); this.musicTimer = null; }
+    this.fadeMusic();
+  }
+
+  private fadeMusic() {
+    if (!this.context || !this.musicGain) return;
+    const level = !this.enabled || !this.musicOn ? 0 : this.quiet ? 0.28 : 0.62;
+    this.musicGain.gain.setTargetAtTime(level, this.context.currentTime, 0.18);
+  }
+
+  private scheduleMusic() {
+    const ctx = this.context;
+    if (!ctx || ctx.state !== 'running' || !this.enabled || document.hidden) return;
+    if (!this.musicGain) {
+      this.musicGain = ctx.createGain();
+      this.musicGain.gain.value = 0;
+      const soften = ctx.createBiquadFilter();
+      soften.type = 'lowpass';
+      soften.frequency.value = 2600;
+      this.musicGain.connect(soften);
+      soften.connect(ctx.destination);
+      this.fadeMusic();
+    }
+    const { bpm, roots, minor, lead, drums, arp } = COURTS[this.musicCourt].music;
+    const step = 60 / (bpm * (this.tense ? 1.08 : 1)) / 4;
+    if (this.musicNext < ctx.currentTime) this.musicNext = ctx.currentTime + 0.06;
+    while (this.musicNext < ctx.currentTime + 0.28) {
+      const at = this.musicNext;
+      const beat = this.musicStep % 16;
+      const bar = Math.floor(this.musicStep / 16);
+      const root = roots[bar % roots.length];
+      if (beat === 0) for (const interval of [12, minor ? 15 : 16, 19]) this.tone(at, root + interval, step * 15, 0.028, 'sine', 0.35);
+      if (beat % 8 === 0 || beat === 6 || (this.tense && beat % 4 === 2)) this.tone(at, root - 12, step * 3, 0.13, 'triangle');
+      if (beat % 2 === 0 && (bar % 8 < 6 || beat < 8)) this.tone(at, root + 12 + arp[(beat / 2 + bar) % arp.length], step * 2.4, lead === 'sine' || lead === 'triangle' ? 0.05 : 0.017, lead);
+      if (bar % 4 === 3 && beat === 10) this.tone(at, root + 24 + arp[bar % arp.length], step * 5, 0.03, 'sine');
+      if (drums > 0 && beat % 8 === 0) this.thump(at, drums === 2 ? 0.2 : 0.12);
+      if (drums > 0 && beat % 8 === 4) this.hiss(at, 0.06, drums === 2 ? 0.05 : 0.028, 1800);
+      if (beat % 4 === 2 || ((drums === 2 || this.tense) && beat % 2 === 0)) this.hiss(at, 0.025, 0.016, 7000);
+      this.musicNext += step;
+      this.musicStep++;
+    }
+  }
+
+  private tone(at: number, midi: number, duration: number, volume: number, type: OscillatorType, attack = 0.012) {
+    const ctx = this.context!;
+    const oscillator = ctx.createOscillator();
+    const gain = ctx.createGain();
+    oscillator.type = type;
+    oscillator.frequency.value = 440 * 2 ** ((midi - 69) / 12);
+    gain.gain.setValueAtTime(0, at);
+    gain.gain.linearRampToValueAtTime(volume, at + attack);
+    gain.gain.exponentialRampToValueAtTime(0.0008, at + duration);
+    oscillator.connect(gain);
+    gain.connect(this.musicGain!);
+    oscillator.start(at);
+    oscillator.stop(at + duration + 0.02);
+  }
+
+  private thump(at: number, volume: number) {
+    const ctx = this.context!;
+    const oscillator = ctx.createOscillator();
+    const gain = ctx.createGain();
+    oscillator.frequency.setValueAtTime(120, at);
+    oscillator.frequency.exponentialRampToValueAtTime(44, at + 0.13);
+    gain.gain.setValueAtTime(volume, at);
+    gain.gain.exponentialRampToValueAtTime(0.001, at + 0.16);
+    oscillator.connect(gain);
+    gain.connect(this.musicGain!);
+    oscillator.start(at);
+    oscillator.stop(at + 0.18);
+  }
+
+  private hiss(at: number, duration: number, volume: number, frequency: number) {
+    const ctx = this.context!;
+    const source = ctx.createBufferSource();
+    source.buffer = this.noiseBuffer(ctx);
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'highpass';
+    filter.frequency.value = frequency;
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(volume, at);
+    gain.gain.exponentialRampToValueAtTime(0.0008, at + duration);
+    source.connect(filter);
+    filter.connect(gain);
+    gain.connect(this.musicGain!);
+    source.start(at, Math.random());
+    source.stop(at + duration + 0.02);
+  }
+
   dispose() {
+    if (this.musicTimer) clearInterval(this.musicTimer);
+    this.musicTimer = null;
+    this.musicGain = null;
     this.noiseData = null;
     if (this.context) void this.context.close().catch(() => {});
     this.context = null;

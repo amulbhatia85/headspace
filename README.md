@@ -34,6 +34,8 @@ npm run preview
   - **Shield**: the floor bounces the ball back. A perfect or fire smash breaks through.
   - **Low Gravity**: your half floats for 7 seconds and every hit in the air blazes.
 - Turn **Powers** off in the mode menu for **Classic**: the same game with no meter. Online, the host's setting applies.
+- Choose from **eight characters** (Milo, Ember, Bodo, Moss, Zuri, Toru, Tara, Bolt) and **five courts** (The Courtyard, Sunset Beach, Neon City, Frost Peak, Grand Arena) in the mode menu. Characters bring a signature power, which can be changed. Neither choice affects physics.
+- **Music** has its own switch in the header. **Sound off** silences everything.
 - New players can choose **Learn in 30 seconds** for a playable, unscored tutorial.
 - Both players can move and jump simultaneously. Hold jump to jump again on landing.
 - Head the ball: automatic on physical contact. Movement and jump timing shape the return.
@@ -61,13 +63,16 @@ Online multiplayer is direct peer-to-peer, not a persistent game server. It supp
 - `src/game/network.ts`: PeerJS/WebRTC session, username handshake, random room codes, validated messages, bounded host snapshots, input forwarding, pause and rematch messages, latency reporting, and disconnect cleanup.
 - `src/components/OnlineLobby.tsx`: host/join forms, username validation, copyable code/invite link, waiting and connected screens, and recovery states.
 - `src/game/engine.ts`: fixed 240 Hz physics, trajectory prediction, shared player movement, circle-circle and circle-rectangle collision resolution, scoring, and state transitions.
+- `src/game/characters.ts`: the eight characters, with faces drawn in code and shared by the court and menus.
+- `src/game/courts.ts` and `src/game/scenery.ts`: court palettes, music, painted backdrops, moving light, and weather.
+- `src/components/Avatar.tsx`: character portraits and court thumbnails.
 - `src/game/powers.ts`: power names, descriptions, charge rates, and every balance number.
-- `src/components/PowerPicker.tsx` and `src/components/PowerBars.tsx`: power choice, Classic switch, and live meters.
+- `src/components/MatchSetup.tsx` and `src/components/PowerBars.tsx`: character, power, and court choice, Classic switch, and live meters.
 - `src/game/renderer.ts`: responsive Canvas renderer, cached court illustration, animated characters, ball spin, particles, and impact shake.
 - `src/components/GameCourt.tsx`: animation loop, keyboard and multi-pointer controls, fullscreen, live scoreboard, and match overlays.
 - `src/components/TutorialCard.tsx`: instructions and progress for the playable tutorial.
 - `src/components/TouchControls.tsx`: independent touch controllers for one or two humans, including simultaneous movement and jumps.
-- `src/game/audio.ts`: synthesized Web Audio effects. No external audio files or music requests.
+- `src/game/audio.ts`: synthesized Web Audio effects and a short music loop for each court. No audio files.
 - `src/game/storage.ts`: validated local records and saved preferences, with graceful storage failure handling.
 
 The physics runs independently of display refresh rate. Ball speed is bounded so a ball cannot cross a solid collider between substeps. AI predictions use the live ball integrator, including wall and boundary bounces. The illustration is cached at the display resolution and only rebuilt on resize. Rendering caps device pixel ratio at 2, limits particle counts, and respects reduced-motion preferences.
@@ -91,6 +96,8 @@ npx esbuild tests/moves.test.ts --bundle --platform=node --format=esm --outfile=
 node .test-artifacts/moves-tests.mjs
 npx esbuild tests/powers.test.ts --bundle --platform=node --format=esm --alias:peerjs=./tests/peerjs-stub.ts --outfile=.test-artifacts/powers-tests.mjs
 node .test-artifacts/powers-tests.mjs
+npx esbuild tests/look.test.ts --bundle --platform=node --format=esm --alias:peerjs=./tests/peerjs-stub.ts --outfile=.test-artifacts/look-tests.mjs
+node .test-artifacts/look-tests.mjs
 ```
 
 For the real-browser tests, run the dev server on port 5173 in another terminal:

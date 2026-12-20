@@ -787,3 +787,53 @@ kbd { display: inline-flex; align-items: center; justify-content: center; min-wi
   .touch-controls:not(.local-touch-controls) .jump-button { width: 56px; font-size: 11px; }
   .touch-controls .jump-button svg { width: 15px; }
 }
+
+/* Phase 3: characters, courts and setup */
+.avatar { display: block; flex-shrink: 0; }
+.winner-portrait { margin-bottom: 8px; }
+.match-setup { margin: 16px 0; padding: 12px 14px 14px; border: 1px solid #dde2cf; border-radius: 12px; background: #fcfbf5; }
+.setup-tabs { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 4px; padding: 4px; border-radius: 9px; background: #ebeddd; }
+.setup-tabs button { min-height: 36px; border-radius: 6px; background: none; color: #5f6d55; font-size: 14px; }
+.setup-tabs button[aria-pressed=true] { background: #fff; color: #304d3d; font-weight: 600; box-shadow: 0 1px 3px #304d3d26; }
+.setup-row { display: flex; align-items: center; justify-content: space-between; min-height: 34px; margin-top: 10px; }
+.match-setup p { font-size: 13px; line-height: 1.5; color: #66735a; }
+.match-setup p strong { color: #304d3d; font-weight: 600; }
+.match-setup > p { margin-top: 10px; }
+.character-grid { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 6px; margin: 10px 0; }
+.character-grid button { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 7px 0 6px; border: 2px solid transparent; border-radius: 10px; background: none; color: #4c5f48; }
+.character-grid .avatar { width: min(54px, 100%) !important; height: auto !important; aspect-ratio: 1; }
+.character-grid button span { font-size: 12px; }
+.character-grid button:hover { background: #f1f3e4; }
+.character-grid button[aria-pressed=true] { border-color: #4d7a55; background: #eef3dc; color: #304d3d; font-weight: 600; }
+.court-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; margin: 12px 0 10px; }
+.court-grid button { align-self: start; padding: 4px 4px 6px; border: 2px solid transparent; border-radius: 10px; background: none; color: #4c5f48; }
+.court-thumb { display: block; width: 100%; aspect-ratio: 2; border-radius: 6px; margin-bottom: 5px; }
+.court-grid button span { font-size: 12px; line-height: 1.2; display: block; }
+.court-grid button[aria-pressed=true] { border-color: #4d7a55; background: #eef3dc; color: #304d3d; font-weight: 600; }
+.arena:not(.is-dark) .court-name { color: #46584a; }
+/* The score sits on its own plate so it reads on every court. */
+.scoreboard { padding: 1px 14px; border-radius: 14px; background: #fbfaf1e8; box-shadow: 0 2px 10px #1c2b3a1f; }
+.arena .scoreboard { top: 12px; }
+.score-numbers { line-height: 1.25; }
+.court-icon-button { background: #fbfaf1d9; }
+.is-dark .court-name { color: #fff6e3; text-shadow: 0 1px 4px #0008; }
+.is-dark .start-content h2, .is-dark .countdown-number { color: #fffaf0; text-shadow: 0 3px 18px #1208307d; }
+.is-dark .start-description, .is-dark .start-eyebrow, .is-dark .countdown-screen p, .is-dark .countdown-screen small, .is-dark .point-screen p { color: #fff1da; text-shadow: 0 1px 6px #120830aa; }
+.is-dark .frosted-state .start-eyebrow { color: #6e795e; text-shadow: none; }
+.is-dark .point-screen h2 { color: #c8f0a8; text-shadow: 0 3px 16px #120830b5; }
+.is-dark .bot-point h2 { color: #ffc2a0; }
+.is-dark .paper-texture { opacity: 0.02; }
+.power-bar svg { color: #fff; background: var(--power); border-radius: 50%; padding: 3px; width: 20px; height: 20px; flex-shrink: 0; }
+.music-toggle[aria-pressed=false] > svg { opacity: .35; }
+@media (min-width: 701px) { .music-toggle { min-width: 80px; font-size: 11px; color: #66715e; } }
+@media (max-width: 900px) { .music-toggle { min-width: 0; } .music-toggle span { display: none; } }
+@media (max-width: 700px) {
+  .scoreboard { padding: 0 9px; }
+  .arena .scoreboard { top: 10px; }
+  .scoreboard .avatar { width: 31px !important; height: 31px !important; }
+  .character-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .court-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 370px) { .scoreboard .avatar { width: 26px !important; height: 26px !important; } }
+.mode-option-duo .avatar { width: 36px !important; height: 36px !important; }
+@media (max-width: 700px) { .mode-option-duo .avatar { width: 27px !important; height: 27px !important; } }

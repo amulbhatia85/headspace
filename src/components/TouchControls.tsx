@@ -62,7 +62,7 @@ export function TouchControls({ local, online = false, onlineSide = 0, active, p
     <div className="network-control-label"><Icon name="wifi" size={14} /><span>YOUR CONTROLS</span></div>
     <div className="network-control-buttons">
       <div className="direction-controls">{button(0, 'left')}{button(0, 'right')}</div>
-      {action(0)}{power(0)}
+      {power(0)}{action(0)}
       <button className={`touch-button jump-button network-jump ${pressed[0].jump ? 'is-pressed' : ''}`} aria-label="Jump and head the ball" disabled={!active}
         onPointerDown={(event) => { event.preventDefault(); if (event.currentTarget.hasPointerCapture?.(event.pointerId) === false) { try { event.currentTarget.setPointerCapture(event.pointerId); } catch { /* Synthetic events may not have an active pointer. */ } } onControl(0, 'jump', true); }}
         onPointerUp={() => onControl(0, 'jump', false)} onPointerCancel={() => onControl(0, 'jump', false)} onLostPointerCapture={() => onControl(0, 'jump', false)} onContextMenu={(event) => event.preventDefault()}
